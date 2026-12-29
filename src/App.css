@@ -553,13 +553,38 @@ button {
   border-bottom: 0;
 }
 
-.table-customer {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.transactions-table tbody tr[aria-selected] {
+  cursor: pointer;
+  transition: background-color 120ms ease;
 }
 
-.table-customer strong {
+.transactions-table tbody tr[aria-selected]:hover {
+  background: #fafaff;
+}
+
+.transactions-table tbody tr[aria-selected='true'] {
+  background: #f5f4ff;
+}
+
+.customer-select {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.customer-select:focus-visible {
+  outline: 2px solid #8277e3;
+  outline-offset: 3px;
+}
+
+.customer-select strong {
   color: #343849;
   font-size: 9px;
   font-weight: 550;

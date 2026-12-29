@@ -136,6 +136,7 @@ function getDueDate(value: string) {
 function App() {
   const [filters, setFilters] = useState(readFiltersFromUrl)
   const [searchInput, setSearchInput] = useState(filters.search)
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(invoices[0]?.id ?? null)
 
   const updateFilters = useCallback((updates: Partial<Filters>, replace = false) => {
     const next = { ...filters, ...updates }
@@ -211,7 +212,9 @@ function App() {
     updateFilters({ search: '', statuses: [], dateRange: '30d' })
   }
 
-  const detailInvoice = filteredInvoices[0]
+  const detailInvoice = selectedInvoiceId
+    ? filteredInvoices.find((invoice) => invoice.id === selectedInvoiceId) ?? filteredInvoices[0]
+    : null
 
   return (
     <div className="dashboard-shell">
@@ -326,8 +329,27 @@ function App() {
                 <thead><tr><th>Customer</th><th>Plan / order</th><th>Date</th><th>Invoice ID</th><th className="align-right">Amount</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
                 <tbody>
                   {filteredInvoices.length ? filteredInvoices.map((invoice) => (
-                    <tr key={invoice.id}>
-                      <td><div className="table-customer"><span className={`customer-initials ${invoice.color}`}>{invoice.initials}</span><strong>{invoice.customer}</strong></div></td>
+                    <tr
+                      key={invoice.id}
+                      className={detailInvoice?.id === invoice.id ? 'selected-row' : undefined}
+                      aria-selected={detailInvoice?.id === invoice.id}
+                      onClick={() => setSelectedInvoiceId(invoice.id)}
+                    >
+                      <td>
+                        <button
+                          type="button"
+                          className="customer-select"
+                          aria-label={`View invoice ${invoice.id} for ${invoice.customer}`}
+                          aria-pressed={detailInvoice?.id === invoice.id}
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            setSelectedInvoiceId(invoice.id)
+                          }}
+                        >
+                          <span className={`customer-initials ${invoice.color}`}>{invoice.initials}</span>
+                          <strong>{invoice.customer}</strong>
+                        </button>
+                      </td>
                       <td className="plan-cell">{invoice.plan}</td>
                       <td className="date-cell">{formatInvoiceDate(invoice.date)}</td>
                       <td className="id-cell">#{invoice.id}</td>
@@ -347,7 +369,7 @@ function App() {
           {detailInvoice ? <>
           <div className="detail-heading">
             <div><h2>Invoice details</h2><span>#{detailInvoice.id}</span></div>
-            <button type="button" aria-label="Close invoice details"><X size={17} /></button>
+            <button type="button" aria-label="Close invoice details" onClick={() => setSelectedInvoiceId(null)}><X size={17} /></button>
           </div>
           <div className="detail-content">
             <div className="detail-section">
@@ -375,7 +397,7 @@ function App() {
             <button type="button" className="mark-paid-button"><CheckCircle2 size={15} /> Mark as paid</button>
             <div><button type="button" className="reminder-button"><Bell size={14} /> Send reminder</button><button type="button" className="download-button"><Download size={14} /> Download PDF</button></div>
           </div>
-          </> : <div className="detail-empty">No invoice matches the current filters.</div>}
+          </> : <div className="detail-empty">{filteredInvoices.length ? 'Select an invoice to view its details.' : 'No invoice matches the current filters.'}</div>}
         </aside>
       </div>
       <footer className="workspace-footer"><span>PulseFlow · Invoice operations</span><span>All data shown is sample data</span></footer>
