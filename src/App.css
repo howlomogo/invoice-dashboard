@@ -799,6 +799,7 @@ button {
 .detail-content {
   flex: 1;
   padding: 1px 14px 12px;
+  overflow-y: auto;
 }
 
 .detail-section {
@@ -820,6 +821,40 @@ button {
   color: #35394a;
   font-size: 11px;
   font-weight: 600;
+}
+
+.status-summary {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.paid-activity {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: #31a477;
+}
+
+.paid-activity > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  text-align: right;
+}
+
+.paid-activity span {
+  color: #555b6a;
+  font-size: 9px;
+}
+
+.paid-activity time {
+  color: #8a90a0;
+  font-size: 8px;
 }
 
 .detail-email {
@@ -881,6 +916,138 @@ button {
 
 .grand-total strong {
   font-weight: 650;
+}
+
+.internal-notes {
+  padding-top: 12px;
+  border-top: 1px solid #eff0f3;
+}
+
+.internal-notes > h3 {
+  margin: 0 0 7px;
+  color: #858b99;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.internal-notes textarea {
+  display: block;
+  width: 100%;
+  min-height: 68px;
+  padding: 8px;
+  resize: vertical;
+  border: 1px solid #dfe2e9;
+  border-radius: 6px;
+  color: #3f4454;
+  background: #fff;
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.internal-notes textarea:focus-visible {
+  outline: 2px solid #6756d8;
+  outline-offset: 1px;
+}
+
+.internal-note-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.internal-note-composer-footer > span {
+  color: #858b99;
+  font-size: 9px;
+}
+
+.internal-note-composer-footer > button {
+  min-height: 27px;
+  padding: 0 9px;
+  border: 1px solid #dfe2e9;
+  border-radius: 5px;
+  color: #454a59;
+  background: #fff;
+  font-size: 9px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.internal-note-composer-footer > button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.internal-note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.internal-note-comment {
+  padding: 8px;
+  border: 1px solid #eff0f3;
+  border-radius: 6px;
+  background: #fafbfc;
+}
+
+.internal-note-comment-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.internal-note-comment-header > strong {
+  overflow: hidden;
+  color: #454a59;
+  font-size: 9px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.internal-note-comment-header > time {
+  color: #8a90a0;
+  font-size: 8px;
+  white-space: nowrap;
+}
+
+.internal-note-comment-header > button {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border: 0;
+  border-radius: 4px;
+  color: #818797;
+  background: transparent;
+  cursor: pointer;
+}
+
+.internal-note-comment-header > button:hover {
+  color: #b54747;
+  background: #f5eaea;
+}
+
+.internal-note-comment > p {
+  margin: 5px 0 0;
+  color: #555b6a;
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.internal-note-empty {
+  margin: 10px 0 0;
+  color: #8a90a0;
+  font-size: 9px;
 }
 
 .detail-actions {

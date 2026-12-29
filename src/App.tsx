@@ -10,6 +10,7 @@ import {
   LoaderCircle,
   Search,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -43,6 +44,19 @@ type Invoice = {
   amount: number
   status: InvoiceStatus
   color: string
+  paidBy?: string
+  paidAt?: string
+}
+type PersistedInvoiceStatus = InvoiceStatus | {
+  status: InvoiceStatus
+  paidBy?: string
+  paidAt?: string
+}
+type InvoiceComment = {
+  id: string
+  text: string
+  author: string
+  createdAt: string
 }
 
 const statusOptions: { key: StatusKey; label: string; status: InvoiceStatus | null; dot: string }[] = [
@@ -73,29 +87,50 @@ function formatInvoiceDate(value: string) {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(parseInvoiceDate(value))
 }
 
+function samplePaymentTime(invoiceDate: string) {
+  const paidAt = parseInvoiceDate(invoiceDate)
+  paidAt.setDate(paidAt.getDate() + 1)
+  paidAt.setHours(14, 0, 0, 0)
+  return paidAt.toISOString()
+}
+
+const MOCK_CURRENT_USER = 'Alex Morgan'
+
 const invoices: Invoice[] = [
   { customer: 'Acme Design Studio', email: 'billing@acmedesign.co', initials: 'AC', plan: 'Wholesale custom order', date: dateDaysAgo(2), id: 'INV-2026-089', amount: 1200, status: 'Pending invoice', color: 'violet' },
-  { customer: 'Sarah Jenkins', email: 'sarah@jenkins.co', initials: 'SJ', plan: 'Pro monthly subscription', date: dateDaysAgo(3), id: 'INV-2026-088', amount: 49, status: 'Paid', color: 'peach' },
-  { customer: 'Nova Ventures', email: 'finance@novaventures.io', initials: 'NV', plan: 'Enterprise annual', date: dateDaysAgo(5), id: 'INV-2026-087', amount: 3600, status: 'Paid', color: 'blue' },
+  { customer: 'Sarah Jenkins', email: 'sarah@jenkins.co', initials: 'SJ', plan: 'Pro monthly subscription', date: dateDaysAgo(3), id: 'INV-2026-088', amount: 49, status: 'Paid', color: 'peach', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(3)) },
+  { customer: 'Nova Ventures', email: 'finance@novaventures.io', initials: 'NV', plan: 'Enterprise annual', date: dateDaysAgo(5), id: 'INV-2026-087', amount: 3600, status: 'Paid', color: 'blue', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(5)) },
   { customer: 'David Kim', email: 'david@teammonthly.com', initials: 'DK', plan: 'Team monthly', date: dateDaysAgo(6), id: 'INV-2026-086', amount: 120, status: 'Refunded', color: 'green' },
-  { customer: 'Bloom Digital', email: 'accounts@bloom.digital', initials: 'BD', plan: 'Wholesale order', date: dateDaysAgo(8), id: 'INV-2026-085', amount: 850, status: 'Paid', color: 'pink' },
-  { customer: 'Meridian Studio', email: 'finance@meridian.studio', initials: 'MS', plan: 'Design services', date: dateDaysAgo(24), id: 'INV-2026-084', amount: 720, status: 'Paid', color: 'blue' },
+  { customer: 'Bloom Digital', email: 'accounts@bloom.digital', initials: 'BD', plan: 'Wholesale order', date: dateDaysAgo(8), id: 'INV-2026-085', amount: 850, status: 'Paid', color: 'pink', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(8)) },
+  { customer: 'Meridian Studio', email: 'finance@meridian.studio', initials: 'MS', plan: 'Design services', date: dateDaysAgo(24), id: 'INV-2026-084', amount: 720, status: 'Paid', color: 'blue', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(24)) },
   { customer: 'Orbit Commerce', email: 'billing@orbitcommerce.com', initials: 'OC', plan: 'Wholesale stock order', date: dateDaysAgo(52), id: 'INV-2026-083', amount: 2450, status: 'Pending invoice', color: 'green' },
   { customer: 'Lumen Works', email: 'accounts@lumenworks.co', initials: 'LW', plan: 'Annual platform plan', date: dateDaysAgo(78), id: 'INV-2026-082', amount: 1800, status: 'Refunded', color: 'pink' },
-  { customer: 'Northstar Labs', email: 'ap@northstarlabs.com', initials: 'NL', plan: 'Implementation services', date: dateDaysAgo(125), id: 'INV-2026-081', amount: 5200, status: 'Paid', color: 'violet' },
+  { customer: 'Northstar Labs', email: 'ap@northstarlabs.com', initials: 'NL', plan: 'Implementation services', date: dateDaysAgo(125), id: 'INV-2026-081', amount: 5200, status: 'Paid', color: 'violet', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(125)) },
 ]
 
 const INVOICE_STATUS_STORAGE_KEY = 'pulseflow.invoice-statuses.v1'
+const INVOICE_NOTES_STORAGE_KEY = 'pulseflow.invoice-notes.v1'
+const INVOICE_COMMENTS_STORAGE_KEY = 'pulseflow.invoice-comments.v1'
 
 function isInvoiceStatus(value: unknown): value is InvoiceStatus {
   return value === 'Paid' || value === 'Pending invoice' || value === 'Refunded'
 }
 
-function isInvoiceStatusMap(value: unknown): value is Record<string, InvoiceStatus> {
+function isPersistedInvoiceStatus(value: unknown): value is PersistedInvoiceStatus {
+  if (isInvoiceStatus(value)) return true
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const record = value as Record<string, unknown>
+  return isInvoiceStatus(record.status) &&
+    (record.paidBy === undefined || typeof record.paidBy === 'string') &&
+    (record.paidAt === undefined ||
+      (typeof record.paidAt === 'string' && !Number.isNaN(Date.parse(record.paidAt))))
+}
+
+function isInvoiceStatusMap(value: unknown): value is Record<string, PersistedInvoiceStatus> {
   return typeof value === 'object' &&
     value !== null &&
     !Array.isArray(value) &&
-    Object.entries(value).every(([id, status]) => id.startsWith('INV-') && isInvoiceStatus(status))
+    Object.entries(value).every(([id, status]) => id.startsWith('INV-') && isPersistedInvoiceStatus(status))
 }
 
 function loadInvoices() {
@@ -106,9 +141,19 @@ function loadInvoices() {
     const parsed: unknown = JSON.parse(savedStatuses)
     if (!isInvoiceStatusMap(parsed)) throw new Error('Stored invoice status data is invalid.')
 
-    return invoices.map((invoice) => {
-      const status = parsed[invoice.id]
-      return status ? { ...invoice, status } : invoice
+    return invoices.map((invoice): Invoice => {
+      const savedStatus = parsed[invoice.id]
+      if (!savedStatus) return invoice
+      const status = isInvoiceStatus(savedStatus) ? savedStatus : savedStatus.status
+      if (status !== 'Paid') return { ...invoice, status }
+
+      const savedPayment = isInvoiceStatus(savedStatus) ? null : savedStatus
+      return {
+        ...invoice,
+        status,
+        paidBy: savedPayment?.paidBy ?? invoice.paidBy ?? MOCK_CURRENT_USER,
+        paidAt: savedPayment?.paidAt ?? invoice.paidAt ?? samplePaymentTime(invoice.date),
+      }
     })
   } catch (error) {
     toast.error(error instanceof Error
@@ -119,11 +164,95 @@ function loadInvoices() {
 }
 
 function persistInvoiceStatuses(records: Invoice[]) {
-  const statuses: Record<string, InvoiceStatus> = {}
+  const statuses: Record<string, PersistedInvoiceStatus> = {}
   records.forEach((invoice) => {
-    if (isInvoiceStatus(invoice.status)) statuses[invoice.id] = invoice.status
+    if (isInvoiceStatus(invoice.status)) {
+      statuses[invoice.id] = {
+        status: invoice.status,
+        ...(invoice.paidBy ? { paidBy: invoice.paidBy } : {}),
+        ...(invoice.paidAt ? { paidAt: invoice.paidAt } : {}),
+      }
+    }
   })
   window.localStorage.setItem(INVOICE_STATUS_STORAGE_KEY, JSON.stringify(statuses))
+}
+
+function isInvoiceComment(value: unknown): value is InvoiceComment {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const comment = value as Record<string, unknown>
+  return typeof comment.id === 'string' &&
+    typeof comment.text === 'string' &&
+    comment.text.trim().length > 0 &&
+    typeof comment.author === 'string' &&
+    typeof comment.createdAt === 'string' &&
+    !Number.isNaN(Date.parse(comment.createdAt))
+}
+
+function isInvoiceCommentsMap(value: unknown): value is Record<string, InvoiceComment[]> {
+  return typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(([id, comments]) =>
+      id.startsWith('INV-') && Array.isArray(comments) && comments.every(isInvoiceComment),
+    )
+}
+
+function isLegacyInvoiceNotesMap(value: unknown): value is Record<string, string> {
+  return typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(([id, note]) => id.startsWith('INV-') && typeof note === 'string')
+}
+
+function loadInvoiceComments(): Record<string, InvoiceComment[]> {
+  try {
+    const savedComments = window.localStorage.getItem(INVOICE_COMMENTS_STORAGE_KEY)
+    if (savedComments !== null) {
+      const parsed: unknown = JSON.parse(savedComments)
+      if (!isInvoiceCommentsMap(parsed)) throw new Error('Stored invoice comment data is invalid.')
+      return parsed
+    }
+
+    const savedNotes = window.localStorage.getItem(INVOICE_NOTES_STORAGE_KEY)
+    if (savedNotes === null) return {}
+
+    const parsed: unknown = JSON.parse(savedNotes)
+    if (!isLegacyInvoiceNotesMap(parsed)) throw new Error('Stored invoice note data is invalid.')
+
+    const migratedAt = new Date().toISOString()
+    const comments: Record<string, InvoiceComment[]> = {}
+    Object.entries(parsed).forEach(([invoiceId, text]) => {
+      if (text.trim()) {
+        comments[invoiceId] = [{
+          id: `legacy-${invoiceId}`,
+          text,
+          author: MOCK_CURRENT_USER,
+          createdAt: migratedAt,
+        }]
+      }
+    })
+    persistInvoiceComments(comments)
+    return comments
+  } catch (error) {
+    toast.error(error instanceof Error
+      ? `Could not restore saved invoice comments. ${error.message}`
+      : 'Could not restore saved invoice comments.')
+    return {}
+  }
+}
+
+function persistInvoiceComments(comments: Record<string, InvoiceComment[]>) {
+  window.localStorage.setItem(INVOICE_COMMENTS_STORAGE_KEY, JSON.stringify(comments))
+}
+
+function formatCommentTimestamp(value: string) {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(value))
 }
 
 function getChartData(records: Invoice[], range: DateRange) {
@@ -243,6 +372,8 @@ function App() {
   const [searchInput, setSearchInput] = useState(filters.search)
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(invoices[0]?.id ?? null)
   const [invoiceData, setInvoiceData] = useState<Invoice[]>(loadInvoices)
+  const [invoiceComments, setInvoiceComments] = useState<Record<string, InvoiceComment[]>>(loadInvoiceComments)
+  const [invoiceCommentDrafts, setInvoiceCommentDrafts] = useState<Record<string, string>>({})
   const [savingInvoiceId, setSavingInvoiceId] = useState<string | null>(null)
 
   const updateFilters = useCallback((updates: Partial<Filters>, replace = false) => {
@@ -312,8 +443,11 @@ function App() {
 
     const invoiceBeingUpdated = detailInvoice
     const previousInvoices = invoiceData
+    const paidAt = new Date().toISOString()
     const updatedInvoices = invoiceData.map((invoice): Invoice =>
-      invoice.id === invoiceBeingUpdated.id ? { ...invoice, status: 'Paid' } : invoice,
+      invoice.id === invoiceBeingUpdated.id
+        ? { ...invoice, status: 'Paid', paidBy: MOCK_CURRENT_USER, paidAt }
+        : invoice,
     )
     setSavingInvoiceId(invoiceBeingUpdated.id)
     setInvoiceData(updatedInvoices)
@@ -334,6 +468,55 @@ function App() {
   const detailInvoice = selectedInvoiceId
     ? filteredInvoices.find((invoice) => invoice.id === selectedInvoiceId) ?? filteredInvoices[0]
     : null
+  const commentDraft = detailInvoice ? invoiceCommentDrafts[detailInvoice.id] ?? '' : ''
+  const invoiceCommentsForDetail = detailInvoice ? invoiceComments[detailInvoice.id] ?? [] : []
+
+  const addInvoiceComment = () => {
+    if (!detailInvoice || !commentDraft.trim()) return
+
+    const invoiceId = detailInvoice.id
+    const comment: InvoiceComment = {
+      id: window.crypto.randomUUID(),
+      text: commentDraft.trim(),
+      author: 'Alex Morgan',
+      createdAt: new Date().toISOString(),
+    }
+    const nextComments = {
+      ...invoiceComments,
+      [invoiceId]: [comment, ...(invoiceComments[invoiceId] ?? [])],
+    }
+
+    try {
+      persistInvoiceComments(nextComments)
+      setInvoiceComments(nextComments)
+      setInvoiceCommentDrafts((drafts) => ({ ...drafts, [invoiceId]: '' }))
+      toast.success('Internal note added.')
+    } catch (error) {
+      toast.error(error instanceof Error
+        ? `Could not add the internal note. ${error.message}`
+        : 'Could not add the internal note.')
+    }
+  }
+
+  const deleteInvoiceComment = (commentId: string) => {
+    if (!detailInvoice) return
+
+    const invoiceId = detailInvoice.id
+    const remainingComments = (invoiceComments[invoiceId] ?? []).filter((comment) => comment.id !== commentId)
+    const nextComments = { ...invoiceComments }
+    if (remainingComments.length) nextComments[invoiceId] = remainingComments
+    else delete nextComments[invoiceId]
+
+    try {
+      persistInvoiceComments(nextComments)
+      setInvoiceComments(nextComments)
+      toast.success('Internal note deleted.')
+    } catch (error) {
+      toast.error(error instanceof Error
+        ? `Could not delete the internal note. ${error.message}`
+        : 'Could not delete the internal note.')
+    }
+  }
 
   return (
     <div className="dashboard-shell">
@@ -350,7 +533,7 @@ function App() {
           <button type="button" className="header-icon" aria-label="Notifications"><Bell size={17} /></button>
           <button type="button" className="header-icon" aria-label="Help"><CircleHelp size={17} /></button>
           <div className="user-avatar">AM</div>
-          <span className="user-name">Alex Morgan</span>
+          <span className="user-name">{MOCK_CURRENT_USER}</span>
         </div>
       </header>
 
@@ -498,7 +681,17 @@ function App() {
             </div>
             <div className="detail-section">
               <span className="detail-label">Status</span>
-              <StatusBadge status={detailInvoice.status} />
+              <div className="status-summary">
+                <StatusBadge status={detailInvoice.status} />
+                {detailInvoice.status === 'Paid' && detailInvoice.paidBy && detailInvoice.paidAt && (
+                  <div className="paid-activity">
+                    <div>
+                      <span>Marked paid by {detailInvoice.paidBy}</span>
+                      <time dateTime={detailInvoice.paidAt}>{formatCommentTimestamp(detailInvoice.paidAt)}</time>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="detail-section detail-dates">
               <span className="detail-label">Details</span>
@@ -511,6 +704,41 @@ function App() {
               <div><span>Taxes</span><span>£0.00</span></div>
               <div className="grand-total"><strong>Total</strong><strong>{formatCurrency(detailInvoice.amount)}</strong></div>
             </div>
+            <section className="internal-notes" aria-labelledby={`invoice-notes-heading-${detailInvoice.id}`}>
+              <h3 id={`invoice-notes-heading-${detailInvoice.id}`}>Internal notes</h3>
+              <label className="visually-hidden" htmlFor={`invoice-note-${detailInvoice.id}`}>Add an internal note</label>
+              <textarea
+                id={`invoice-note-${detailInvoice.id}`}
+                value={commentDraft}
+                onChange={(event) => setInvoiceCommentDrafts((drafts) => ({ ...drafts, [detailInvoice.id]: event.target.value }))}
+                placeholder="Add a note for your team..."
+                rows={4}
+              />
+              <div className="internal-note-composer-footer">
+                <span>Only visible to your team</span>
+                <button type="button" onClick={addInvoiceComment} disabled={!commentDraft.trim()}>Add note</button>
+              </div>
+              {invoiceCommentsForDetail.length ? (
+                <ul className="internal-note-list">
+                  {invoiceCommentsForDetail.map((comment) => (
+                    <li key={comment.id} className="internal-note-comment">
+                      <div className="internal-note-comment-header">
+                        <strong>{comment.author}</strong>
+                        <time dateTime={comment.createdAt}>{formatCommentTimestamp(comment.createdAt)}</time>
+                        <button
+                          type="button"
+                          aria-label={`Delete note by ${comment.author}: ${comment.text.slice(0, 40)}`}
+                          onClick={() => deleteInvoiceComment(comment.id)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                      <p>{comment.text}</p>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="internal-note-empty">No notes yet.</p>}
+            </section>
           </div>
           <div className="detail-actions">
             {(detailInvoice.status === 'Pending invoice' || savingInvoiceId === detailInvoice.id) && (
