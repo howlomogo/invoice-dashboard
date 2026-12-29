@@ -11,6 +11,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import {
   Area,
   AreaChart,
@@ -20,6 +21,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { Toaster } from '@/components/ui/sonner'
 import './App.css'
 
 type InvoiceStatus = 'Paid' | 'Pending invoice' | 'Refunded'
@@ -81,6 +83,52 @@ const invoices = [
   color: string
 }[]
 
+function getChartData(records: typeof invoices, range: DateRange) {
+  if (range === 'all') {
+    const earliestInvoice = records.reduce<Date | null>((earliest, invoice) => {
+      const date = parseInvoiceDate(invoice.date)
+      return !earliest || date < earliest ? date : earliest
+    }, null)
+    const today = new Date()
+    const cursor = earliestInvoice
+      ? new Date(earliestInvoice.getFullYear(), earliestInvoice.getMonth(), 1)
+      : new Date(today.getFullYear(), today.getMonth(), 1)
+    const lastMonth = new Date(today.getFullYear(), today.getMonth(), 1)
+    const data: { day: string; amount: number }[] = []
+
+    while (cursor <= lastMonth) {
+      const year = cursor.getFullYear()
+      const month = cursor.getMonth()
+      const amount = records
+        .filter((invoice) => {
+          const date = parseInvoiceDate(invoice.date)
+          return invoice.status === 'Paid' && date.getFullYear() === year && date.getMonth() === month
+        })
+        .reduce((sum, invoice) => sum + invoice.amount, 0)
+      data.push({
+        day: new Intl.DateTimeFormat('en-GB', { month: 'short', year: '2-digit' }).format(cursor),
+        amount,
+      })
+      cursor.setMonth(cursor.getMonth() + 1)
+    }
+    return data
+  }
+
+  const days = range === '7d' ? 7 : range === '90d' ? 90 : 30
+  const start = getRangeStart(range)!
+  return Array.from({ length: days }, (_, index) => {
+    const day = new Date(start)
+    day.setDate(day.getDate() + index)
+    const amount = records
+      .filter((invoice) => invoice.status === 'Paid' && parseInvoiceDate(invoice.date).toDateString() === day.toDateString())
+      .reduce((sum, invoice) => sum + invoice.amount, 0)
+    return {
+      day: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(day),
+      amount,
+    }
+  })
+}
+
 function readFiltersFromUrl(): Filters {
   const params = new URLSearchParams(window.location.search)
   const statuses = (params.get('status') ?? '')
@@ -137,6 +185,7 @@ function App() {
   const [filters, setFilters] = useState(readFiltersFromUrl)
   const [searchInput, setSearchInput] = useState(filters.search)
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(invoices[0]?.id ?? null)
+  const [invoiceData, setInvoiceData] = useState(invoices)
 
   const updateFilters = useCallback((updates: Partial<Filters>, replace = false) => {
     const next = { ...filters, ...updates }
@@ -165,7 +214,7 @@ function App() {
     const rangeStart = getRangeStart(filters.dateRange)
     const query = filters.search.trim().toLowerCase()
 
-    return invoices.filter((invoice) => {
+    return invoiceData.filter((invoice) => {
       const invoiceDate = parseInvoiceDate(invoice.date)
       const matchesDate = !rangeStart || invoiceDate >= rangeStart
       const matchesStatus = !filters.statuses.length || filters.statuses.some((key) =>
@@ -175,7 +224,7 @@ function App() {
         [invoice.customer, invoice.email, invoice.plan, invoice.id].some((value) => value.toLowerCase().includes(query))
       return matchesDate && matchesStatus && matchesSearch
     })
-  }, [filters])
+  }, [filters, invoiceData])
 
   const paidRevenue = filteredInvoices
     .filter((invoice) => invoice.status === 'Paid')
@@ -186,19 +235,7 @@ function App() {
   const refundRate = filteredInvoices.length
     ? (filteredInvoices.filter((invoice) => invoice.status === 'Refunded').length / filteredInvoices.length) * 100
     : 0
-  const chartDays = filters.dateRange === '7d' ? 7 : filters.dateRange === '90d' ? 90 : 30
-  const chartStart = getRangeStart(filters.dateRange) ?? getRangeStart('30d')!
-  const chartData = Array.from({ length: chartDays }, (_, index) => {
-    const day = new Date(chartStart)
-    day.setDate(day.getDate() + index)
-    const amount = filteredInvoices
-      .filter((invoice) => invoice.status === 'Paid' && parseInvoiceDate(invoice.date).toDateString() === day.toDateString())
-      .reduce((sum, invoice) => sum + invoice.amount, 0)
-    return {
-      day: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(day),
-      amount,
-    }
-  })
+  const chartData = getChartData(filteredInvoices, filters.dateRange)
 
   const toggleStatus = (key: StatusKey) => {
     const statuses = filters.statuses.includes(key)
@@ -210,6 +247,15 @@ function App() {
   const resetFilters = () => {
     setSearchInput('')
     updateFilters({ search: '', statuses: [], dateRange: '30d' })
+  }
+
+  const markAsPaid = () => {
+    if (!detailInvoice || detailInvoice.status !== 'Pending invoice') return
+
+    setInvoiceData((current) => current.map((invoice) =>
+      invoice.id === detailInvoice.id ? { ...invoice, status: 'Paid' } : invoice,
+    ))
+    toast.success(`Invoice ${detailInvoice.id} marked as paid.`)
   }
 
   const detailInvoice = selectedInvoiceId
@@ -293,7 +339,7 @@ function App() {
 
           <section className="workspace-card chart-card">
             <div className="section-heading">
-              <div><h1>Revenue trend</h1><p>Revenue from invoices matching your filters</p></div>
+              <div><h1>Revenue trend</h1><p>{filters.dateRange === 'all' ? 'Monthly revenue across all matching invoices' : 'Daily revenue from invoices matching your filters'}</p></div>
               <div className="chart-period"><span className="legend-dot" /> Revenue</div>
             </div>
             <div className="chart-summary">{formatCurrency(paidRevenue)} <span>total collected</span></div>
@@ -394,13 +440,14 @@ function App() {
             </div>
           </div>
           <div className="detail-actions">
-            <button type="button" className="mark-paid-button"><CheckCircle2 size={15} /> Mark as paid</button>
+            {detailInvoice.status === 'Pending invoice' && <button type="button" className="mark-paid-button" onClick={markAsPaid}><CheckCircle2 size={15} /> Mark as paid</button>}
             <div><button type="button" className="reminder-button"><Bell size={14} /> Send reminder</button><button type="button" className="download-button"><Download size={14} /> Download PDF</button></div>
           </div>
           </> : <div className="detail-empty">{filteredInvoices.length ? 'Select an invoice to view its details.' : 'No invoice matches the current filters.'}</div>}
         </aside>
       </div>
       <footer className="workspace-footer"><span>PulseFlow · Invoice operations</span><span>All data shown is sample data</span></footer>
+      <Toaster position="bottom-right" />
     </div>
   )
 }
