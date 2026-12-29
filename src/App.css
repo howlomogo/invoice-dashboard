@@ -1059,6 +1059,7 @@ button {
 }
 
 .mark-paid-button,
+.mark-refunded-button,
 .reminder-button,
 .download-button {
   display: inline-flex;
@@ -1085,7 +1086,42 @@ button {
   background: #26976b;
 }
 
+.confirm-paid-button {
+  border-color: #2eaa7a;
+  color: #fff;
+  background: #31ad7d;
+}
+
+.confirm-paid-button:hover {
+  background: #26976b;
+}
+
+.confirm-refund-button {
+  border-color: #c65b65;
+  color: #fff;
+  background: #c65b65;
+}
+
+.confirm-refund-button:hover {
+  background: #ad4751;
+}
+
 .mark-paid-button:disabled {
+  opacity: 0.8;
+  cursor: progress;
+}
+
+.mark-refunded-button {
+  border-color: #c65b65;
+  color: #fff;
+  background: #c65b65;
+}
+
+.mark-refunded-button:hover {
+  background: #ad4751;
+}
+
+.mark-refunded-button:disabled {
   opacity: 0.8;
   cursor: progress;
 }

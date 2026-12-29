@@ -8,6 +8,7 @@ import {
   Download,
   Ellipsis,
   LoaderCircle,
+  RotateCcw,
   Search,
   Sparkles,
   Trash2,
@@ -16,6 +17,16 @@ import {
 import { toast } from 'sonner'
 import { generatedInvoices } from './data/generatedInvoices'
 import type { Invoice, InvoiceStatus } from './invoiceTypes'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Area,
   AreaChart,
@@ -404,6 +415,8 @@ function App() {
   const [invoiceComments, setInvoiceComments] = useState<Record<string, InvoiceComment[]>>(loadInvoiceComments)
   const [invoiceCommentDrafts, setInvoiceCommentDrafts] = useState<Record<string, string>>({})
   const [savingInvoiceId, setSavingInvoiceId] = useState<string | null>(null)
+  const [savingInvoiceStatus, setSavingInvoiceStatus] = useState<'Paid' | 'Refunded' | null>(null)
+  const [pendingStatusConfirmation, setPendingStatusConfirmation] = useState<'Paid' | 'Refunded' | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
 
   const updateFilters = useCallback((updates: Partial<Filters>, replace = false) => {
@@ -478,23 +491,32 @@ function App() {
     updateFilters({ search: '', statuses: [], dateRange: '30d' })
   }
 
-  const markAsPaid = async () => {
-    if (!detailInvoice || detailInvoice.status !== 'Pending invoice' || savingInvoiceId) return
+  const updateInvoiceStatus = async (status: 'Paid' | 'Refunded') => {
+    const requiredStatus = status === 'Paid' ? 'Pending invoice' : 'Paid'
+    if (!detailInvoice || detailInvoice.status !== requiredStatus || savingInvoiceId) return
 
     const invoiceBeingUpdated = detailInvoice
     const previousInvoices = invoiceData
-    const paidAt = new Date().toISOString()
+    const statusChangedAt = new Date().toISOString()
     const updatedInvoices = invoiceData.map((invoice): Invoice =>
       invoice.id === invoiceBeingUpdated.id
-        ? { ...invoice, status: 'Paid', paidBy: MOCK_CURRENT_USER, paidAt }
+        ? {
+          ...invoice,
+          status,
+          paidBy: status === 'Paid' ? MOCK_CURRENT_USER : undefined,
+          paidAt: status === 'Paid' ? statusChangedAt : undefined,
+          refundedBy: status === 'Refunded' ? MOCK_CURRENT_USER : undefined,
+          refundedAt: status === 'Refunded' ? statusChangedAt : undefined,
+        }
         : invoice,
     )
     setSavingInvoiceId(invoiceBeingUpdated.id)
+    setSavingInvoiceStatus(status)
     setInvoiceData(updatedInvoices)
     try {
       await saveInvoiceStatus(invoiceBeingUpdated.id)
       persistInvoiceStatuses(updatedInvoices)
-      toast.success(`Invoice ${invoiceBeingUpdated.id} marked as paid.`)
+      toast.success(`Invoice ${invoiceBeingUpdated.id} marked as ${status.toLowerCase()}.`)
     } catch (error) {
       setInvoiceData(previousInvoices)
       toast.error(error instanceof Error
@@ -502,6 +524,7 @@ function App() {
         : 'Could not save the invoice. The change was reverted.')
     } finally {
       setSavingInvoiceId(null)
+      setSavingInvoiceStatus(null)
     }
   }
 
@@ -811,22 +834,69 @@ function App() {
               ) : <p className="internal-note-empty">No notes yet.</p>}
             </section>
           </div>
+          <Dialog
+            open={pendingStatusConfirmation !== null}
+            onOpenChange={(open) => {
+              if (!open) setPendingStatusConfirmation(null)
+            }}
+          >
           <div className="detail-actions">
-            {(detailInvoice.status === 'Pending invoice' || savingInvoiceId === detailInvoice.id) && (
+            {(detailInvoice.status === 'Pending invoice' ||
+              (savingInvoiceId === detailInvoice.id && savingInvoiceStatus === 'Paid')) && (
               <button
                 type="button"
                 className="mark-paid-button"
-                onClick={markAsPaid}
+                onClick={() => setPendingStatusConfirmation('Paid')}
                 disabled={savingInvoiceId !== null}
-                aria-busy={savingInvoiceId === detailInvoice.id}
+                aria-busy={savingInvoiceId === detailInvoice.id && savingInvoiceStatus === 'Paid'}
               >
-                {savingInvoiceId === detailInvoice.id
+                {savingInvoiceId === detailInvoice.id && savingInvoiceStatus === 'Paid'
                   ? <><LoaderCircle size={15} className="loading-icon" /> Saving...</>
                   : <><CheckCircle2 size={15} /> Mark as paid</>}
               </button>
             )}
+            {(detailInvoice.status === 'Paid' ||
+              (savingInvoiceId === detailInvoice.id && detailInvoice.status === 'Refunded')) && (
+              <button
+                type="button"
+                className="mark-refunded-button"
+                onClick={() => setPendingStatusConfirmation('Refunded')}
+                disabled={savingInvoiceId !== null}
+                aria-busy={savingInvoiceId === detailInvoice.id && savingInvoiceStatus === 'Refunded'}
+              >
+                {savingInvoiceId === detailInvoice.id && savingInvoiceStatus === 'Refunded'
+                  ? <><LoaderCircle size={15} className="loading-icon" /> Saving...</>
+                  : <><RotateCcw size={15} /> Mark as refunded</>}
+              </button>
+            )}
             <div><button type="button" className="reminder-button"><Bell size={14} /> Send reminder</button><button type="button" className="download-button"><Download size={14} /> Download PDF</button></div>
           </div>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{pendingStatusConfirmation === 'Paid' ? 'Confirm payment' : 'Confirm refund'}</DialogTitle>
+              <DialogDescription>
+                {pendingStatusConfirmation === 'Paid'
+                  ? `Mark invoice ${detailInvoice.id} (${formatCurrency(detailInvoice.amount)}) as paid? This updates dashboard totals but does not process a payment.`
+                  : `Mark invoice ${detailInvoice.id} (${formatCurrency(detailInvoice.amount)}) as refunded? This updates dashboard totals but does not issue a real refund.`}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+              <Button
+                variant={pendingStatusConfirmation === 'Refunded' ? 'destructive' : 'default'}
+                className={pendingStatusConfirmation === 'Paid' ? 'confirm-paid-button' : 'confirm-refund-button'}
+                disabled={savingInvoiceId !== null}
+                onClick={() => {
+                  if (!pendingStatusConfirmation) return
+                  updateInvoiceStatus(pendingStatusConfirmation)
+                  setPendingStatusConfirmation(null)
+                }}
+              >
+                {pendingStatusConfirmation === 'Paid' ? 'Confirm as paid' : 'Confirm refund'}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+          </Dialog>
           </> : <div className="detail-empty">{filteredInvoices.length ? 'Select an invoice to view its details.' : 'No invoice matches the current filters.'}</div>}
         </aside>
       </div>
