@@ -191,6 +191,10 @@ button {
 .search-clear {
   flex: 0 0 auto;
   color: #9197a5;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .date-control {
@@ -205,6 +209,18 @@ button {
 
 .control-select span {
   flex: 1;
+}
+
+.control-select select {
+  min-width: 0;
+  flex: 1;
+  appearance: none;
+  border: 0;
+  outline: 0;
+  color: #454a5b;
+  background: transparent;
+  font-size: 11px;
+  cursor: pointer;
 }
 
 .status-control {
@@ -229,12 +245,22 @@ button {
   color: #626879;
   background: white;
   font-size: 10px;
+  font-family: inherit;
+  cursor: pointer;
 }
 
 .filter-chip.selected {
   border-color: #dcd8ff;
   color: #4e43af;
   background: #f2f0ff;
+}
+
+.filter-chip:focus-visible,
+.small-button:focus-visible,
+.search-clear:focus-visible,
+.empty-table button:focus-visible {
+  outline: 2px solid #8277e3;
+  outline-offset: 2px;
 }
 
 .mini-dot,
@@ -679,6 +705,39 @@ button {
   background: #fff;
   font-size: 17px;
   line-height: 1;
+}
+
+.table-pagination button:disabled {
+  color: #b7bbc5;
+  background: #fafbfc;
+  cursor: not-allowed;
+}
+
+.empty-table {
+  height: 100px !important;
+  color: #777e8d !important;
+  text-align: center;
+}
+
+.empty-table button {
+  margin-left: 5px;
+  padding: 0;
+  border: 0;
+  color: #5e53c4;
+  background: transparent;
+  font-size: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.detail-empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  padding: 24px;
+  color: #7a8090;
+  font-size: 12px;
+  text-align: center;
 }
 
 .invoice-detail {

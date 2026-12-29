@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Bell,
   CalendarDays,
@@ -21,46 +22,197 @@ import {
 } from 'recharts'
 import './App.css'
 
-const revenueData = [
-  { day: 'Nov 30', amount: 520 },
-  { day: 'Dec 1', amount: 740 },
-  { day: 'Dec 2', amount: 880 },
-  { day: 'Dec 3', amount: 680 },
-  { day: 'Dec 4', amount: 690 },
-  { day: 'Dec 5', amount: 1120 },
-  { day: 'Dec 6', amount: 720 },
-  { day: 'Dec 7', amount: 760 },
-  { day: 'Dec 8', amount: 910 },
-  { day: 'Dec 9', amount: 1280 },
-  { day: 'Dec 10', amount: 1610 },
-  { day: 'Dec 11', amount: 1320 },
-  { day: 'Dec 12', amount: 1040 },
-  { day: 'Dec 13', amount: 1480 },
-  { day: 'Dec 14', amount: 1370 },
-  { day: 'Dec 15', amount: 1860 },
-  { day: 'Dec 16', amount: 1510 },
-  { day: 'Dec 17', amount: 1190 },
-  { day: 'Dec 18', amount: 1420 },
-  { day: 'Dec 19', amount: 1210 },
-  { day: 'Dec 20', amount: 1490 },
-  { day: 'Dec 21', amount: 2240 },
-  { day: 'Dec 22', amount: 1700 },
-  { day: 'Dec 23', amount: 1910 },
-  { day: 'Dec 24', amount: 2020 },
-  { day: 'Dec 25', amount: 1640 },
-  { day: 'Dec 26', amount: 1780 },
-  { day: 'Dec 27', amount: 2380 },
+type InvoiceStatus = 'Paid' | 'Pending invoice' | 'Refunded'
+type StatusKey = 'paid' | 'pending' | 'refunded'
+type DateRange = '7d' | '30d' | '90d' | 'all'
+type Filters = {
+  search: string
+  statuses: StatusKey[]
+  dateRange: DateRange
+}
+
+const statusOptions: { key: StatusKey; label: string; status: InvoiceStatus | null; dot: string }[] = [
+  { key: 'paid', label: 'Paid', status: 'Paid', dot: 'paid-dot' },
+  { key: 'pending', label: 'Pending invoice', status: 'Pending invoice', dot: 'pending-dot' },
+  { key: 'refunded', label: 'Refunded', status: 'Refunded', dot: 'refunded-dot' },
 ]
+
+const dateRanges: { value: DateRange; label: string }[] = [
+  { value: '7d', label: 'Last 7 days' },
+  { value: '30d', label: 'Last 30 days' },
+  { value: '90d', label: 'Last 90 days' },
+  { value: 'all', label: 'All time' },
+]
+
+function dateDaysAgo(days: number) {
+  const date = new Date()
+  date.setHours(12, 0, 0, 0)
+  date.setDate(date.getDate() - days)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function parseInvoiceDate(value: string) {
+  return new Date(`${value}T12:00:00`)
+}
+
+function formatInvoiceDate(value: string) {
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(parseInvoiceDate(value))
+}
 
 const invoices = [
-  { customer: 'Acme Design Studio', initials: 'AC', plan: 'Wholesale custom order', date: 'Dec 27, 2026', id: 'INV-2026-089', amount: '£1,200.00', status: 'Pending invoice', color: 'violet' },
-  { customer: 'Sarah Jenkins', initials: 'SJ', plan: 'Pro monthly subscription', date: 'Dec 26, 2026', id: 'INV-2026-088', amount: '£49.00', status: 'Paid', color: 'peach' },
-  { customer: 'Nova Ventures', initials: 'NV', plan: 'Enterprise annual', date: 'Dec 24, 2026', id: 'INV-2026-087', amount: '£3,600.00', status: 'Paid', color: 'blue' },
-  { customer: 'David Kim', initials: 'DK', plan: 'Team monthly', date: 'Dec 23, 2026', id: 'INV-2026-086', amount: '£120.00', status: 'Refunded', color: 'green' },
-  { customer: 'Bloom Digital', initials: 'BD', plan: 'Wholesale order', date: 'Dec 21, 2026', id: 'INV-2026-085', amount: '£850.00', status: 'Paid', color: 'pink' },
-]
+  { customer: 'Acme Design Studio', email: 'billing@acmedesign.co', initials: 'AC', plan: 'Wholesale custom order', date: dateDaysAgo(2), id: 'INV-2026-089', amount: 1200, status: 'Pending invoice', color: 'violet' },
+  { customer: 'Sarah Jenkins', email: 'sarah@jenkins.co', initials: 'SJ', plan: 'Pro monthly subscription', date: dateDaysAgo(3), id: 'INV-2026-088', amount: 49, status: 'Paid', color: 'peach' },
+  { customer: 'Nova Ventures', email: 'finance@novaventures.io', initials: 'NV', plan: 'Enterprise annual', date: dateDaysAgo(5), id: 'INV-2026-087', amount: 3600, status: 'Paid', color: 'blue' },
+  { customer: 'David Kim', email: 'david@teammonthly.com', initials: 'DK', plan: 'Team monthly', date: dateDaysAgo(6), id: 'INV-2026-086', amount: 120, status: 'Refunded', color: 'green' },
+  { customer: 'Bloom Digital', email: 'accounts@bloom.digital', initials: 'BD', plan: 'Wholesale order', date: dateDaysAgo(8), id: 'INV-2026-085', amount: 850, status: 'Paid', color: 'pink' },
+  { customer: 'Meridian Studio', email: 'finance@meridian.studio', initials: 'MS', plan: 'Design services', date: dateDaysAgo(24), id: 'INV-2026-084', amount: 720, status: 'Paid', color: 'blue' },
+  { customer: 'Orbit Commerce', email: 'billing@orbitcommerce.com', initials: 'OC', plan: 'Wholesale stock order', date: dateDaysAgo(52), id: 'INV-2026-083', amount: 2450, status: 'Pending invoice', color: 'green' },
+  { customer: 'Lumen Works', email: 'accounts@lumenworks.co', initials: 'LW', plan: 'Annual platform plan', date: dateDaysAgo(78), id: 'INV-2026-082', amount: 1800, status: 'Refunded', color: 'pink' },
+  { customer: 'Northstar Labs', email: 'ap@northstarlabs.com', initials: 'NL', plan: 'Implementation services', date: dateDaysAgo(125), id: 'INV-2026-081', amount: 5200, status: 'Paid', color: 'violet' },
+] satisfies {
+  customer: string
+  email: string
+  initials: string
+  plan: string
+  date: string
+  id: string
+  amount: number
+  status: InvoiceStatus
+  color: string
+}[]
+
+function readFiltersFromUrl(): Filters {
+  const params = new URLSearchParams(window.location.search)
+  const statuses = (params.get('status') ?? '')
+    .split(',')
+    .filter((key): key is StatusKey => statusOptions.some((option) => option.key === key))
+  const range = params.get('range')
+
+  return {
+    search: params.get('search') ?? '',
+    statuses: [...new Set(statuses)],
+    dateRange: dateRanges.some((item) => item.value === range) ? range as DateRange : '30d',
+  }
+}
+
+function writeFiltersToUrl(filters: Filters, replace = false) {
+  const params = new URLSearchParams(window.location.search)
+  params.delete('search')
+  params.delete('status')
+  params.delete('range')
+  if (filters.search) params.set('search', filters.search)
+  if (filters.statuses.length) params.set('status', filters.statuses.join(','))
+  if (filters.dateRange !== '30d') params.set('range', filters.dateRange)
+
+  const query = params.toString()
+  const url = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+  window.history[replace ? 'replaceState' : 'pushState']({}, '', url)
+}
+
+function getRangeStart(range: DateRange) {
+  if (range === 'all') return null
+  const days = Number(range.slice(0, -1))
+  const start = new Date()
+  start.setHours(0, 0, 0, 0)
+  start.setDate(start.getDate() - days + 1)
+  return start
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat('en-GB', {
+    style: 'currency',
+    currency: 'GBP',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)
+}
+
+function getDueDate(value: string) {
+  const date = parseInvoiceDate(value)
+  date.setDate(date.getDate() + 14)
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
+}
 
 function App() {
+  const [filters, setFilters] = useState(readFiltersFromUrl)
+  const [searchInput, setSearchInput] = useState(filters.search)
+
+  const updateFilters = useCallback((updates: Partial<Filters>, replace = false) => {
+    const next = { ...filters, ...updates }
+    setFilters(next)
+    writeFiltersToUrl(next, replace)
+  }, [filters])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (searchInput !== filters.search) updateFilters({ search: searchInput }, true)
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [filters.search, searchInput, updateFilters])
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const next = readFiltersFromUrl()
+      setFilters(next)
+      setSearchInput(next.search)
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  const filteredInvoices = useMemo(() => {
+    const rangeStart = getRangeStart(filters.dateRange)
+    const query = filters.search.trim().toLowerCase()
+
+    return invoices.filter((invoice) => {
+      const invoiceDate = parseInvoiceDate(invoice.date)
+      const matchesDate = !rangeStart || invoiceDate >= rangeStart
+      const matchesStatus = !filters.statuses.length || filters.statuses.some((key) =>
+        statusOptions.find((option) => option.key === key)?.status === invoice.status,
+      )
+      const matchesSearch = !query ||
+        [invoice.customer, invoice.email, invoice.plan, invoice.id].some((value) => value.toLowerCase().includes(query))
+      return matchesDate && matchesStatus && matchesSearch
+    })
+  }, [filters])
+
+  const paidRevenue = filteredInvoices
+    .filter((invoice) => invoice.status === 'Paid')
+    .reduce((sum, invoice) => sum + invoice.amount, 0)
+  const activeSubscriptions = filteredInvoices
+    .filter((invoice) => invoice.status === 'Paid' && invoice.plan.toLowerCase().includes('subscription')).length
+  const unpaidCount = filteredInvoices.filter((invoice) => invoice.status === 'Pending invoice').length
+  const refundRate = filteredInvoices.length
+    ? (filteredInvoices.filter((invoice) => invoice.status === 'Refunded').length / filteredInvoices.length) * 100
+    : 0
+  const chartDays = filters.dateRange === '7d' ? 7 : filters.dateRange === '90d' ? 90 : 30
+  const chartStart = getRangeStart(filters.dateRange) ?? getRangeStart('30d')!
+  const chartData = Array.from({ length: chartDays }, (_, index) => {
+    const day = new Date(chartStart)
+    day.setDate(day.getDate() + index)
+    const amount = filteredInvoices
+      .filter((invoice) => invoice.status === 'Paid' && parseInvoiceDate(invoice.date).toDateString() === day.toDateString())
+      .reduce((sum, invoice) => sum + invoice.amount, 0)
+    return {
+      day: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(day),
+      amount,
+    }
+  })
+
+  const toggleStatus = (key: StatusKey) => {
+    const statuses = filters.statuses.includes(key)
+      ? filters.statuses.filter((status) => status !== key)
+      : [...filters.statuses, key]
+    updateFilters({ statuses })
+  }
+
+  const resetFilters = () => {
+    setSearchInput('')
+    updateFilters({ search: '', statuses: [], dateRange: '30d' })
+  }
+
+  const detailInvoice = filteredInvoices[0]
+
   return (
     <div className="dashboard-shell">
       <header className="workspace-header">
@@ -83,23 +235,46 @@ function App() {
       <div className="filter-bar">
         <label className="search-control">
           <span>Search customers, companies, invoice IDs...</span>
-          <div className="search-input-wrap"><Search size={15} /><input aria-label="Search customers, companies, invoice IDs" placeholder="Search invoices" /><X size={14} className="search-clear" /></div>
+          <div className="search-input-wrap">
+            <Search size={15} />
+            <input
+              aria-label="Search customers, companies, invoice IDs"
+              placeholder="Search invoices"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+            {searchInput && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => setSearchInput('')}><X size={14} /></button>}
+          </div>
         </label>
         <div className="date-control">
           <span>Date range</span>
-          <div className="control-select"><CalendarDays size={15} /><span>Last 30 days</span><ChevronDown size={14} /></div>
+          <label className="control-select">
+            <CalendarDays size={15} />
+            <select aria-label="Date range" value={filters.dateRange} onChange={(event) => updateFilters({ dateRange: event.target.value as DateRange })}>
+              {dateRanges.map((range) => <option key={range.value} value={range.value}>{range.label}</option>)}
+            </select>
+            <ChevronDown size={14} />
+          </label>
         </div>
         <div className="status-control">
           <span>Status</span>
           <div className="status-options">
-            <span className="filter-chip">All</span>
-            <span className="filter-chip"><i className="mini-dot paid-dot" />Paid</span>
-            <span className="filter-chip selected"><i className="mini-dot pending-dot" />Pending invoice</span>
-            <span className="filter-chip"><i className="mini-dot refunded-dot" />Refunded</span>
+            <button type="button" className={`filter-chip${filters.statuses.length === 0 ? ' selected' : ''}`} aria-pressed={filters.statuses.length === 0} onClick={() => updateFilters({ statuses: [] })}>All</button>
+            {statusOptions.map((option) => (
+              <button
+                type="button"
+                key={option.key}
+                className={`filter-chip${filters.statuses.includes(option.key) ? ' selected' : ''}`}
+                aria-pressed={filters.statuses.includes(option.key)}
+                onClick={() => toggleStatus(option.key)}
+              >
+                <i className={`mini-dot ${option.dot}`} />{option.label}
+              </button>
+            ))}
           </div>
         </div>
         <div className="filter-actions">
-          <button type="button" className="small-button">Reset filters</button>
+          <button type="button" className="small-button" onClick={resetFilters}>Reset filters</button>
           <button type="button" className="small-button export-button"><Download size={14} /> Export CSV</button>
         </div>
       </div>
@@ -107,21 +282,21 @@ function App() {
       <div className="dashboard-layout">
         <main className="dashboard-main">
           <section className="metric-grid" aria-label="Invoice overview">
-            <MetricCard title="Total revenue" value="£42,500" trend="+14.2%" note="vs last month" />
-            <MetricCard title="Active subscriptions" value="312" trend="+4.8%" note="vs last month" />
-            <MetricCard title="Unpaid invoices" value="14" warning="Needs review" />
-            <MetricCard title="Refund rate" value="1.2%" trend="-0.3%" note="vs last month" neutral />
+            <MetricCard title="Total revenue" value={formatCurrency(paidRevenue)} note="collected in matching invoices" />
+            <MetricCard title="Active subscriptions" value={String(activeSubscriptions)} note="in matching invoices" />
+            <MetricCard title="Unpaid invoices" value={String(unpaidCount)} warning={unpaidCount ? 'Needs review' : undefined} note={unpaidCount ? undefined : 'no invoices awaiting payment'} />
+            <MetricCard title="Refund rate" value={`${refundRate.toFixed(1)}%`} note="of matching invoices" neutral />
           </section>
 
           <section className="workspace-card chart-card">
             <div className="section-heading">
-              <div><h1>Revenue trend</h1><p>Revenue collected over the last 30 days</p></div>
+              <div><h1>Revenue trend</h1><p>Revenue from invoices matching your filters</p></div>
               <div className="chart-period"><span className="legend-dot" /> Revenue</div>
             </div>
-            <div className="chart-summary">£42,500 <span>total collected</span></div>
+            <div className="chart-summary">{formatCurrency(paidRevenue)} <span>total collected</span></div>
             <div className="revenue-chart">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={revenueData} margin={{ top: 8, right: 24, bottom: 0, left: 0 }}>
+                <AreaChart data={chartData} margin={{ top: 8, right: 24, bottom: 0, left: 0 }}>
                   <defs>
                     <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#6756d8" stopOpacity={0.19} />
@@ -129,7 +304,7 @@ function App() {
                     </linearGradient>
                   </defs>
                   <CartesianGrid vertical={false} stroke="#eceef3" strokeDasharray="3 4" />
-                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#8a90a0', fontSize: 10 }} interval={2} dy={9} />
+                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#8a90a0', fontSize: 10 }} interval="preserveStartEnd" dy={9} />
                   <YAxis axisLine={false} tickLine={false} tick={{ fill: '#8a90a0', fontSize: 10 }} tickFormatter={(value: number) => value === 0 ? '£0' : `£${(value / 1000).toFixed(value % 1000 ? 1 : 0)}k`} width={42} />
                   <Tooltip
                     formatter={(value) => [`£${Number(value).toLocaleString('en-GB')}`, 'Revenue']}
@@ -143,62 +318,64 @@ function App() {
 
           <section className="workspace-card transactions-card">
             <div className="transactions-heading">
-              <div><h2>Recent transactions <span className="count-badge">24</span></h2><p>Keep track of your latest invoices and payments.</p></div>
+              <div><h2>Recent transactions <span className="count-badge">{filteredInvoices.length}</span></h2><p>Keep track of your latest invoices and payments.</p></div>
               <button type="button" className="view-all-button">View all <span>→</span></button>
             </div>
             <div className="table-overflow">
               <table className="transactions-table">
                 <thead><tr><th>Customer</th><th>Plan / order</th><th>Date</th><th>Invoice ID</th><th className="align-right">Amount</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
                 <tbody>
-                  {invoices.map((invoice) => (
+                  {filteredInvoices.length ? filteredInvoices.map((invoice) => (
                     <tr key={invoice.id}>
                       <td><div className="table-customer"><span className={`customer-initials ${invoice.color}`}>{invoice.initials}</span><strong>{invoice.customer}</strong></div></td>
                       <td className="plan-cell">{invoice.plan}</td>
-                      <td className="date-cell">{invoice.date}</td>
+                      <td className="date-cell">{formatInvoiceDate(invoice.date)}</td>
                       <td className="id-cell">#{invoice.id}</td>
-                      <td className="amount-cell">{invoice.amount}</td>
+                      <td className="amount-cell">{formatCurrency(invoice.amount)}</td>
                       <td><StatusBadge status={invoice.status} /></td>
                       <td><button type="button" className="row-action" aria-label={`More actions for ${invoice.id}`}><Ellipsis size={17} /></button></td>
                     </tr>
-                  ))}
+                  )) : <tr><td className="empty-table" colSpan={7}>No invoices match these filters. <button type="button" onClick={resetFilters}>Clear filters</button></td></tr>}
                 </tbody>
               </table>
             </div>
-            <div className="table-pagination"><span>Showing <strong>1–5</strong> of <strong>24</strong> invoices</span><div><button type="button" aria-label="Previous page">‹</button><span>1 of 5</span><button type="button" aria-label="Next page">›</button></div></div>
+            <div className="table-pagination"><span>Showing <strong>{filteredInvoices.length ? `1–${filteredInvoices.length}` : '0'}</strong> of <strong>{filteredInvoices.length}</strong> invoices</span><div><button type="button" aria-label="Previous page" disabled>‹</button><span>1 of 1</span><button type="button" aria-label="Next page" disabled>›</button></div></div>
           </section>
         </main>
 
         <aside className="workspace-card invoice-detail">
+          {detailInvoice ? <>
           <div className="detail-heading">
-            <div><h2>Invoice details</h2><span>#INV-2026-089</span></div>
+            <div><h2>Invoice details</h2><span>#{detailInvoice.id}</span></div>
             <button type="button" aria-label="Close invoice details"><X size={17} /></button>
           </div>
           <div className="detail-content">
             <div className="detail-section">
               <span className="detail-label">Customer</span>
-              <strong>Acme Design Studio</strong>
-              <span className="detail-email">billing@acmedesign.co</span>
+              <strong>{detailInvoice.customer}</strong>
+              <span className="detail-email">{detailInvoice.email}</span>
             </div>
             <div className="detail-section">
               <span className="detail-label">Status</span>
-              <StatusBadge status="Pending invoice" />
+              <StatusBadge status={detailInvoice.status} />
             </div>
             <div className="detail-section detail-dates">
               <span className="detail-label">Details</span>
-              <div><span>Issued</span><strong>Dec 27, 2026</strong></div>
-              <div><span>Due</span><strong>Jan 10, 2027</strong></div>
+              <div><span>Issued</span><strong>{formatInvoiceDate(detailInvoice.date)}</strong></div>
+              <div><span>Due</span><strong>{getDueDate(detailInvoice.date)}</strong></div>
             </div>
-            <div className="line-item"><span>Bespoke wholesale order · 1× custom setup</span><strong>£1,200.00</strong></div>
+            <div className="line-item"><span>{detailInvoice.plan}</span><strong>{formatCurrency(detailInvoice.amount)}</strong></div>
             <div className="totals">
-              <div><span>Subtotal</span><span>£1,200.00</span></div>
+              <div><span>Subtotal</span><span>{formatCurrency(detailInvoice.amount)}</span></div>
               <div><span>Taxes</span><span>£0.00</span></div>
-              <div className="grand-total"><strong>Total</strong><strong>£1,200.00</strong></div>
+              <div className="grand-total"><strong>Total</strong><strong>{formatCurrency(detailInvoice.amount)}</strong></div>
             </div>
           </div>
           <div className="detail-actions">
             <button type="button" className="mark-paid-button"><CheckCircle2 size={15} /> Mark as paid</button>
             <div><button type="button" className="reminder-button"><Bell size={14} /> Send reminder</button><button type="button" className="download-button"><Download size={14} /> Download PDF</button></div>
           </div>
+          </> : <div className="detail-empty">No invoice matches the current filters.</div>}
         </aside>
       </div>
       <footer className="workspace-footer"><span>PulseFlow · Invoice operations</span><span>All data shown is sample data</span></footer>
@@ -206,14 +383,14 @@ function App() {
   )
 }
 
-function MetricCard({ title, value, trend, note, warning, neutral }: { title: string; value: string; trend?: string; note?: string; warning?: string; neutral?: boolean }) {
+function MetricCard({ title, value, note, warning, neutral }: { title: string; value: string; note?: string; warning?: string; neutral?: boolean }) {
   return (
     <article className="metric-card">
       <div className="metric-label">{title}<CircleHelp size={13} /></div>
       <strong className="metric-value">{value}</strong>
       {warning
         ? <span className="metric-warning"><i />{warning}</span>
-        : <div className={`metric-trend${neutral ? ' neutral' : ''}`}><span>{neutral ? '↘' : '↗'} {trend}</span><small>{note}</small></div>}
+        : <div className={`metric-trend${neutral ? ' neutral' : ''}`}><small>{note}</small></div>}
     </article>
   )
 }
