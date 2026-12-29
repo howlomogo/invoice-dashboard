@@ -14,6 +14,8 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { generatedInvoices } from './data/generatedInvoices'
+import type { Invoice, InvoiceStatus } from './invoiceTypes'
 import {
   Area,
   AreaChart,
@@ -26,7 +28,6 @@ import {
 import { Toaster } from '@/components/ui/sonner'
 import './App.css'
 
-type InvoiceStatus = 'Paid' | 'Pending invoice' | 'Refunded'
 type StatusKey = 'paid' | 'pending' | 'refunded'
 type DateRange = '7d' | '30d' | '90d' | 'all'
 type Filters = {
@@ -34,23 +35,12 @@ type Filters = {
   statuses: StatusKey[]
   dateRange: DateRange
 }
-type Invoice = {
-  customer: string
-  email: string
-  initials: string
-  plan: string
-  date: string
-  id: string
-  amount: number
-  status: InvoiceStatus
-  color: string
-  paidBy?: string
-  paidAt?: string
-}
 type PersistedInvoiceStatus = InvoiceStatus | {
   status: InvoiceStatus
   paidBy?: string
   paidAt?: string
+  refundedBy?: string
+  refundedAt?: string
 }
 type InvoiceComment = {
   id: string
@@ -71,6 +61,7 @@ const dateRanges: { value: DateRange; label: string }[] = [
   { value: '90d', label: 'Last 90 days' },
   { value: 'all', label: 'All time' },
 ]
+const INVOICES_PER_PAGE = 10
 
 function dateDaysAgo(days: number) {
   const date = new Date()
@@ -94,19 +85,32 @@ function samplePaymentTime(invoiceDate: string) {
   return paidAt.toISOString()
 }
 
-const MOCK_CURRENT_USER = 'Alex Morgan'
+function sampleRefundTime(invoiceDate: string) {
+  const refundedAt = parseInvoiceDate(invoiceDate)
+  refundedAt.setDate(refundedAt.getDate() + 2)
+  refundedAt.setHours(14, 0, 0, 0)
+  return refundedAt.toISOString()
+}
+
+const MOCK_AUTHORS = ['Alex Morgan', 'Jamie Chen', 'Taylor Brooks', 'Casey Nguyen', 'Riley Thompson']
+const MOCK_CURRENT_USER = MOCK_AUTHORS[0]
+
+const seedInvoices: Invoice[] = [
+  { customer: 'Acme Design Studio', email: 'billing@acmedesign.co', initials: 'AC', plan: 'Wholesale custom order', date: dateDaysAgo(2), id: 'INV-2026-089', amount: 1200, status: 'Pending invoice', color: 'violet' },
+  { customer: 'Sarah Jenkins', email: 'sarah@jenkins.co', initials: 'SJ', plan: 'Pro monthly subscription', date: dateDaysAgo(3), id: 'INV-2026-088', amount: 49, status: 'Paid', color: 'peach', paidBy: MOCK_AUTHORS[0], paidAt: samplePaymentTime(dateDaysAgo(3)) },
+  { customer: 'Nova Ventures', email: 'finance@novaventures.io', initials: 'NV', plan: 'Enterprise annual', date: dateDaysAgo(5), id: 'INV-2026-087', amount: 3600, status: 'Paid', color: 'blue', paidBy: MOCK_AUTHORS[1], paidAt: samplePaymentTime(dateDaysAgo(5)) },
+  { customer: 'David Kim', email: 'david@teammonthly.com', initials: 'DK', plan: 'Team monthly', date: dateDaysAgo(6), id: 'INV-2026-086', amount: 120, status: 'Refunded', color: 'green', refundedBy: MOCK_AUTHORS[0], refundedAt: sampleRefundTime(dateDaysAgo(6)) },
+  { customer: 'Bloom Digital', email: 'accounts@bloom.digital', initials: 'BD', plan: 'Wholesale order', date: dateDaysAgo(8), id: 'INV-2026-085', amount: 850, status: 'Paid', color: 'pink', paidBy: MOCK_AUTHORS[2], paidAt: samplePaymentTime(dateDaysAgo(8)) },
+  { customer: 'Meridian Studio', email: 'finance@meridian.studio', initials: 'MS', plan: 'Design services', date: dateDaysAgo(24), id: 'INV-2026-084', amount: 720, status: 'Paid', color: 'blue', paidBy: MOCK_AUTHORS[3], paidAt: samplePaymentTime(dateDaysAgo(24)) },
+  { customer: 'Orbit Commerce', email: 'billing@orbitcommerce.com', initials: 'OC', plan: 'Wholesale stock order', date: dateDaysAgo(52), id: 'INV-2026-083', amount: 2450, status: 'Pending invoice', color: 'green' },
+  { customer: 'Lumen Works', email: 'accounts@lumenworks.co', initials: 'LW', plan: 'Annual platform plan', date: dateDaysAgo(78), id: 'INV-2026-082', amount: 1800, status: 'Refunded', color: 'pink', refundedBy: MOCK_AUTHORS[1], refundedAt: sampleRefundTime(dateDaysAgo(78)) },
+  { customer: 'Northstar Labs', email: 'ap@northstarlabs.com', initials: 'NL', plan: 'Implementation services', date: dateDaysAgo(125), id: 'INV-2026-081', amount: 5200, status: 'Paid', color: 'violet', paidBy: MOCK_AUTHORS[4], paidAt: samplePaymentTime(dateDaysAgo(125)) },
+]
 
 const invoices: Invoice[] = [
-  { customer: 'Acme Design Studio', email: 'billing@acmedesign.co', initials: 'AC', plan: 'Wholesale custom order', date: dateDaysAgo(2), id: 'INV-2026-089', amount: 1200, status: 'Pending invoice', color: 'violet' },
-  { customer: 'Sarah Jenkins', email: 'sarah@jenkins.co', initials: 'SJ', plan: 'Pro monthly subscription', date: dateDaysAgo(3), id: 'INV-2026-088', amount: 49, status: 'Paid', color: 'peach', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(3)) },
-  { customer: 'Nova Ventures', email: 'finance@novaventures.io', initials: 'NV', plan: 'Enterprise annual', date: dateDaysAgo(5), id: 'INV-2026-087', amount: 3600, status: 'Paid', color: 'blue', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(5)) },
-  { customer: 'David Kim', email: 'david@teammonthly.com', initials: 'DK', plan: 'Team monthly', date: dateDaysAgo(6), id: 'INV-2026-086', amount: 120, status: 'Refunded', color: 'green' },
-  { customer: 'Bloom Digital', email: 'accounts@bloom.digital', initials: 'BD', plan: 'Wholesale order', date: dateDaysAgo(8), id: 'INV-2026-085', amount: 850, status: 'Paid', color: 'pink', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(8)) },
-  { customer: 'Meridian Studio', email: 'finance@meridian.studio', initials: 'MS', plan: 'Design services', date: dateDaysAgo(24), id: 'INV-2026-084', amount: 720, status: 'Paid', color: 'blue', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(24)) },
-  { customer: 'Orbit Commerce', email: 'billing@orbitcommerce.com', initials: 'OC', plan: 'Wholesale stock order', date: dateDaysAgo(52), id: 'INV-2026-083', amount: 2450, status: 'Pending invoice', color: 'green' },
-  { customer: 'Lumen Works', email: 'accounts@lumenworks.co', initials: 'LW', plan: 'Annual platform plan', date: dateDaysAgo(78), id: 'INV-2026-082', amount: 1800, status: 'Refunded', color: 'pink' },
-  { customer: 'Northstar Labs', email: 'ap@northstarlabs.com', initials: 'NL', plan: 'Implementation services', date: dateDaysAgo(125), id: 'INV-2026-081', amount: 5200, status: 'Paid', color: 'violet', paidBy: MOCK_CURRENT_USER, paidAt: samplePaymentTime(dateDaysAgo(125)) },
-]
+  ...seedInvoices,
+  ...generatedInvoices,
+].sort((left, right) => right.date.localeCompare(left.date) || right.id.localeCompare(left.id))
 
 const INVOICE_STATUS_STORAGE_KEY = 'pulseflow.invoice-statuses.v1'
 const INVOICE_NOTES_STORAGE_KEY = 'pulseflow.invoice-notes.v1'
@@ -123,7 +127,10 @@ function isPersistedInvoiceStatus(value: unknown): value is PersistedInvoiceStat
   return isInvoiceStatus(record.status) &&
     (record.paidBy === undefined || typeof record.paidBy === 'string') &&
     (record.paidAt === undefined ||
-      (typeof record.paidAt === 'string' && !Number.isNaN(Date.parse(record.paidAt))))
+      (typeof record.paidAt === 'string' && !Number.isNaN(Date.parse(record.paidAt)))) &&
+    (record.refundedBy === undefined || typeof record.refundedBy === 'string') &&
+    (record.refundedAt === undefined ||
+      (typeof record.refundedAt === 'string' && !Number.isNaN(Date.parse(record.refundedAt))))
 }
 
 function isInvoiceStatusMap(value: unknown): value is Record<string, PersistedInvoiceStatus> {
@@ -145,14 +152,34 @@ function loadInvoices() {
       const savedStatus = parsed[invoice.id]
       if (!savedStatus) return invoice
       const status = isInvoiceStatus(savedStatus) ? savedStatus : savedStatus.status
-      if (status !== 'Paid') return { ...invoice, status }
-
-      const savedPayment = isInvoiceStatus(savedStatus) ? null : savedStatus
+      const savedMetadata = isInvoiceStatus(savedStatus) ? null : savedStatus
+      if (status === 'Paid') {
+        return {
+          ...invoice,
+          status,
+          refundedBy: undefined,
+          refundedAt: undefined,
+          paidBy: savedMetadata?.paidBy ?? invoice.paidBy ?? MOCK_CURRENT_USER,
+          paidAt: savedMetadata?.paidAt ?? invoice.paidAt ?? samplePaymentTime(invoice.date),
+        }
+      }
+      if (status === 'Refunded') {
+        return {
+          ...invoice,
+          status,
+          paidBy: undefined,
+          paidAt: undefined,
+          refundedBy: savedMetadata?.refundedBy ?? invoice.refundedBy ?? MOCK_CURRENT_USER,
+          refundedAt: savedMetadata?.refundedAt ?? invoice.refundedAt ?? sampleRefundTime(invoice.date),
+        }
+      }
       return {
         ...invoice,
         status,
-        paidBy: savedPayment?.paidBy ?? invoice.paidBy ?? MOCK_CURRENT_USER,
-        paidAt: savedPayment?.paidAt ?? invoice.paidAt ?? samplePaymentTime(invoice.date),
+        paidBy: undefined,
+        paidAt: undefined,
+        refundedBy: undefined,
+        refundedAt: undefined,
       }
     })
   } catch (error) {
@@ -171,6 +198,8 @@ function persistInvoiceStatuses(records: Invoice[]) {
         status: invoice.status,
         ...(invoice.paidBy ? { paidBy: invoice.paidBy } : {}),
         ...(invoice.paidAt ? { paidAt: invoice.paidAt } : {}),
+        ...(invoice.refundedBy ? { refundedBy: invoice.refundedBy } : {}),
+        ...(invoice.refundedAt ? { refundedAt: invoice.refundedAt } : {}),
       }
     }
   })
@@ -375,10 +404,12 @@ function App() {
   const [invoiceComments, setInvoiceComments] = useState<Record<string, InvoiceComment[]>>(loadInvoiceComments)
   const [invoiceCommentDrafts, setInvoiceCommentDrafts] = useState<Record<string, string>>({})
   const [savingInvoiceId, setSavingInvoiceId] = useState<string | null>(null)
+  const [currentPage, setCurrentPage] = useState(1)
 
   const updateFilters = useCallback((updates: Partial<Filters>, replace = false) => {
     const next = { ...filters, ...updates }
     setFilters(next)
+    setCurrentPage(1)
     writeFiltersToUrl(next, replace)
   }, [filters])
 
@@ -394,6 +425,7 @@ function App() {
       const next = readFiltersFromUrl()
       setFilters(next)
       setSearchInput(next.search)
+      setCurrentPage(1)
     }
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
@@ -414,6 +446,14 @@ function App() {
       return matchesDate && matchesStatus && matchesSearch
     })
   }, [filters, invoiceData])
+  const totalPages = Math.ceil(filteredInvoices.length / INVOICES_PER_PAGE)
+  const displayedPage = totalPages ? Math.min(currentPage, totalPages) : 1
+  const pageInvoices = filteredInvoices.slice(
+    (displayedPage - 1) * INVOICES_PER_PAGE,
+    displayedPage * INVOICES_PER_PAGE,
+  )
+  const firstInvoiceNumber = filteredInvoices.length ? (displayedPage - 1) * INVOICES_PER_PAGE + 1 : 0
+  const lastInvoiceNumber = Math.min(displayedPage * INVOICES_PER_PAGE, filteredInvoices.length)
 
   const paidRevenue = filteredInvoices
     .filter((invoice) => invoice.status === 'Paid')
@@ -466,7 +506,7 @@ function App() {
   }
 
   const detailInvoice = selectedInvoiceId
-    ? filteredInvoices.find((invoice) => invoice.id === selectedInvoiceId) ?? filteredInvoices[0]
+    ? pageInvoices.find((invoice) => invoice.id === selectedInvoiceId) ?? pageInvoices[0]
     : null
   const commentDraft = detailInvoice ? invoiceCommentDrafts[detailInvoice.id] ?? '' : ''
   const invoiceCommentsForDetail = detailInvoice ? invoiceComments[detailInvoice.id] ?? [] : []
@@ -516,6 +556,12 @@ function App() {
         ? `Could not delete the internal note. ${error.message}`
         : 'Could not delete the internal note.')
     }
+  }
+
+  const goToPage = (page: number) => {
+    const nextPage = Math.min(Math.max(page, 1), Math.max(totalPages, 1))
+    setCurrentPage(nextPage)
+    setSelectedInvoiceId(filteredInvoices[(nextPage - 1) * INVOICES_PER_PAGE]?.id ?? null)
   }
 
   return (
@@ -630,7 +676,7 @@ function App() {
               <table className="transactions-table">
                 <thead><tr><th>Customer</th><th>Plan / order</th><th>Date</th><th>Invoice ID</th><th className="align-right">Amount</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
                 <tbody>
-                  {filteredInvoices.length ? filteredInvoices.map((invoice) => (
+                  {filteredInvoices.length ? pageInvoices.map((invoice) => (
                     <tr
                       key={invoice.id}
                       className={detailInvoice?.id === invoice.id ? 'selected-row' : undefined}
@@ -663,7 +709,24 @@ function App() {
                 </tbody>
               </table>
             </div>
-            <div className="table-pagination"><span>Showing <strong>{filteredInvoices.length ? `1–${filteredInvoices.length}` : '0'}</strong> of <strong>{filteredInvoices.length}</strong> invoices</span><div><button type="button" aria-label="Previous page" disabled>‹</button><span>1 of 1</span><button type="button" aria-label="Next page" disabled>›</button></div></div>
+            <div className="table-pagination">
+              <span>Showing <strong>{firstInvoiceNumber}–{lastInvoiceNumber}</strong> of <strong>{filteredInvoices.length}</strong> invoices</span>
+              <div>
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  onClick={() => goToPage(displayedPage - 1)}
+                  disabled={displayedPage <= 1}
+                >‹</button>
+                <span>{totalPages ? `${displayedPage} of ${totalPages}` : '0 of 0'}</span>
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  onClick={() => goToPage(displayedPage + 1)}
+                  disabled={!totalPages || displayedPage >= totalPages}
+                >›</button>
+              </div>
+            </div>
           </section>
         </main>
 
@@ -684,10 +747,18 @@ function App() {
               <div className="status-summary">
                 <StatusBadge status={detailInvoice.status} />
                 {detailInvoice.status === 'Paid' && detailInvoice.paidBy && detailInvoice.paidAt && (
-                  <div className="paid-activity">
+                  <div className="status-activity">
                     <div>
                       <span>Marked paid by {detailInvoice.paidBy}</span>
                       <time dateTime={detailInvoice.paidAt}>{formatCommentTimestamp(detailInvoice.paidAt)}</time>
+                    </div>
+                  </div>
+                )}
+                {detailInvoice.status === 'Refunded' && detailInvoice.refundedBy && detailInvoice.refundedAt && (
+                  <div className="status-activity">
+                    <div>
+                      <span>Marked refunded by {detailInvoice.refundedBy}</span>
+                      <time dateTime={detailInvoice.refundedAt}>{formatCommentTimestamp(detailInvoice.refundedAt)}</time>
                     </div>
                   </div>
                 )}

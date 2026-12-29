@@ -831,7 +831,7 @@ button {
   gap: 8px;
 }
 
-.paid-activity {
+.status-activity {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -839,7 +839,7 @@ button {
   color: #31a477;
 }
 
-.paid-activity > div {
+.status-activity > div {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
@@ -847,12 +847,12 @@ button {
   text-align: right;
 }
 
-.paid-activity span {
+.status-activity span {
   color: #555b6a;
   font-size: 9px;
 }
 
-.paid-activity time {
+.status-activity time {
   color: #8a90a0;
   font-size: 8px;
 }
