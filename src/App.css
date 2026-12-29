@@ -918,6 +918,21 @@ button {
   background: #26976b;
 }
 
+.mark-paid-button:disabled {
+  opacity: 0.8;
+  cursor: progress;
+}
+
+.loading-icon {
+  animation: button-spin 800ms linear infinite;
+}
+
+@keyframes button-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .detail-actions > div {
   display: grid;
   grid-template-columns: 1fr 1fr;

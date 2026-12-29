@@ -7,6 +7,7 @@ import {
   CircleHelp,
   Download,
   Ellipsis,
+  LoaderCircle,
   Search,
   Sparkles,
   X,
@@ -31,6 +32,17 @@ type Filters = {
   search: string
   statuses: StatusKey[]
   dateRange: DateRange
+}
+type Invoice = {
+  customer: string
+  email: string
+  initials: string
+  plan: string
+  date: string
+  id: string
+  amount: number
+  status: InvoiceStatus
+  color: string
 }
 
 const statusOptions: { key: StatusKey; label: string; status: InvoiceStatus | null; dot: string }[] = [
@@ -61,7 +73,7 @@ function formatInvoiceDate(value: string) {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(parseInvoiceDate(value))
 }
 
-const invoices = [
+const invoices: Invoice[] = [
   { customer: 'Acme Design Studio', email: 'billing@acmedesign.co', initials: 'AC', plan: 'Wholesale custom order', date: dateDaysAgo(2), id: 'INV-2026-089', amount: 1200, status: 'Pending invoice', color: 'violet' },
   { customer: 'Sarah Jenkins', email: 'sarah@jenkins.co', initials: 'SJ', plan: 'Pro monthly subscription', date: dateDaysAgo(3), id: 'INV-2026-088', amount: 49, status: 'Paid', color: 'peach' },
   { customer: 'Nova Ventures', email: 'finance@novaventures.io', initials: 'NV', plan: 'Enterprise annual', date: dateDaysAgo(5), id: 'INV-2026-087', amount: 3600, status: 'Paid', color: 'blue' },
@@ -71,19 +83,50 @@ const invoices = [
   { customer: 'Orbit Commerce', email: 'billing@orbitcommerce.com', initials: 'OC', plan: 'Wholesale stock order', date: dateDaysAgo(52), id: 'INV-2026-083', amount: 2450, status: 'Pending invoice', color: 'green' },
   { customer: 'Lumen Works', email: 'accounts@lumenworks.co', initials: 'LW', plan: 'Annual platform plan', date: dateDaysAgo(78), id: 'INV-2026-082', amount: 1800, status: 'Refunded', color: 'pink' },
   { customer: 'Northstar Labs', email: 'ap@northstarlabs.com', initials: 'NL', plan: 'Implementation services', date: dateDaysAgo(125), id: 'INV-2026-081', amount: 5200, status: 'Paid', color: 'violet' },
-] satisfies {
-  customer: string
-  email: string
-  initials: string
-  plan: string
-  date: string
-  id: string
-  amount: number
-  status: InvoiceStatus
-  color: string
-}[]
+]
 
-function getChartData(records: typeof invoices, range: DateRange) {
+const INVOICE_STATUS_STORAGE_KEY = 'pulseflow.invoice-statuses.v1'
+
+function isInvoiceStatus(value: unknown): value is InvoiceStatus {
+  return value === 'Paid' || value === 'Pending invoice' || value === 'Refunded'
+}
+
+function isInvoiceStatusMap(value: unknown): value is Record<string, InvoiceStatus> {
+  return typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(([id, status]) => id.startsWith('INV-') && isInvoiceStatus(status))
+}
+
+function loadInvoices() {
+  try {
+    const savedStatuses = window.localStorage.getItem(INVOICE_STATUS_STORAGE_KEY)
+    if (savedStatuses === null) return invoices
+
+    const parsed: unknown = JSON.parse(savedStatuses)
+    if (!isInvoiceStatusMap(parsed)) throw new Error('Stored invoice status data is invalid.')
+
+    return invoices.map((invoice) => {
+      const status = parsed[invoice.id]
+      return status ? { ...invoice, status } : invoice
+    })
+  } catch (error) {
+    toast.error(error instanceof Error
+      ? `Could not restore saved invoice statuses. ${error.message}`
+      : 'Could not restore saved invoice statuses.')
+    return invoices
+  }
+}
+
+function persistInvoiceStatuses(records: Invoice[]) {
+  const statuses: Record<string, InvoiceStatus> = {}
+  records.forEach((invoice) => {
+    if (isInvoiceStatus(invoice.status)) statuses[invoice.id] = invoice.status
+  })
+  window.localStorage.setItem(INVOICE_STATUS_STORAGE_KEY, JSON.stringify(statuses))
+}
+
+function getChartData(records: Invoice[], range: DateRange) {
   if (range === 'all') {
     const earliestInvoice = records.reduce<Date | null>((earliest, invoice) => {
       const date = parseInvoiceDate(invoice.date)
@@ -181,11 +224,26 @@ function getDueDate(value: string) {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
 }
 
+const MOCK_SAVE_FAILURE_RATE = 0
+
+function saveInvoiceStatus(invoiceId: string) {
+  return new Promise<void>((resolve, reject) => {
+    window.setTimeout(() => {
+      if (Math.random() < MOCK_SAVE_FAILURE_RATE) {
+        reject(new Error(`Could not save ${invoiceId}.`))
+        return
+      }
+      resolve()
+    }, 450)
+  })
+}
+
 function App() {
   const [filters, setFilters] = useState(readFiltersFromUrl)
   const [searchInput, setSearchInput] = useState(filters.search)
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(invoices[0]?.id ?? null)
-  const [invoiceData, setInvoiceData] = useState(invoices)
+  const [invoiceData, setInvoiceData] = useState<Invoice[]>(loadInvoices)
+  const [savingInvoiceId, setSavingInvoiceId] = useState<string | null>(null)
 
   const updateFilters = useCallback((updates: Partial<Filters>, replace = false) => {
     const next = { ...filters, ...updates }
@@ -249,13 +307,28 @@ function App() {
     updateFilters({ search: '', statuses: [], dateRange: '30d' })
   }
 
-  const markAsPaid = () => {
-    if (!detailInvoice || detailInvoice.status !== 'Pending invoice') return
+  const markAsPaid = async () => {
+    if (!detailInvoice || detailInvoice.status !== 'Pending invoice' || savingInvoiceId) return
 
-    setInvoiceData((current) => current.map((invoice) =>
-      invoice.id === detailInvoice.id ? { ...invoice, status: 'Paid' } : invoice,
-    ))
-    toast.success(`Invoice ${detailInvoice.id} marked as paid.`)
+    const invoiceBeingUpdated = detailInvoice
+    const previousInvoices = invoiceData
+    const updatedInvoices = invoiceData.map((invoice): Invoice =>
+      invoice.id === invoiceBeingUpdated.id ? { ...invoice, status: 'Paid' } : invoice,
+    )
+    setSavingInvoiceId(invoiceBeingUpdated.id)
+    setInvoiceData(updatedInvoices)
+    try {
+      await saveInvoiceStatus(invoiceBeingUpdated.id)
+      persistInvoiceStatuses(updatedInvoices)
+      toast.success(`Invoice ${invoiceBeingUpdated.id} marked as paid.`)
+    } catch (error) {
+      setInvoiceData(previousInvoices)
+      toast.error(error instanceof Error
+        ? `${error.message} The change was reverted.`
+        : 'Could not save the invoice. The change was reverted.')
+    } finally {
+      setSavingInvoiceId(null)
+    }
   }
 
   const detailInvoice = selectedInvoiceId
@@ -440,7 +513,19 @@ function App() {
             </div>
           </div>
           <div className="detail-actions">
-            {detailInvoice.status === 'Pending invoice' && <button type="button" className="mark-paid-button" onClick={markAsPaid}><CheckCircle2 size={15} /> Mark as paid</button>}
+            {(detailInvoice.status === 'Pending invoice' || savingInvoiceId === detailInvoice.id) && (
+              <button
+                type="button"
+                className="mark-paid-button"
+                onClick={markAsPaid}
+                disabled={savingInvoiceId !== null}
+                aria-busy={savingInvoiceId === detailInvoice.id}
+              >
+                {savingInvoiceId === detailInvoice.id
+                  ? <><LoaderCircle size={15} className="loading-icon" /> Saving...</>
+                  : <><CheckCircle2 size={15} /> Mark as paid</>}
+              </button>
+            )}
             <div><button type="button" className="reminder-button"><Bell size={14} /> Send reminder</button><button type="button" className="download-button"><Download size={14} /> Download PDF</button></div>
           </div>
           </> : <div className="detail-empty">{filteredInvoices.length ? 'Select an invoice to view its details.' : 'No invoice matches the current filters.'}</div>}
