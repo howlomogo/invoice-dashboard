@@ -487,18 +487,21 @@ button {
   gap: 7px;
 }
 
-.create-invoice-dialog {
+.create-invoice-dialog,
+.edit-invoice-dialog {
   max-width: 440px;
 }
 
 .invoice-status-dialog [data-slot="dialog-title"],
-.create-invoice-dialog [data-slot="dialog-title"] {
+.create-invoice-dialog [data-slot="dialog-title"],
+.edit-invoice-dialog [data-slot="dialog-title"] {
   font-size: 12px;
   font-weight: 650;
 }
 
 .invoice-status-dialog [data-slot="dialog-description"],
-.create-invoice-dialog [data-slot="dialog-description"] {
+.create-invoice-dialog [data-slot="dialog-description"],
+.edit-invoice-dialog [data-slot="dialog-description"] {
   font-size: 10px;
   line-height: 1.5;
 }
@@ -532,7 +535,8 @@ button.dialog-action-button {
   font-weight: 550;
 }
 
-.create-invoice-form input {
+.create-invoice-form input,
+.create-invoice-form select {
   width: 100%;
   height: 36px;
   padding: 0 10px;
@@ -545,7 +549,8 @@ button.dialog-action-button {
   font-weight: 400;
 }
 
-.create-invoice-form input:focus {
+.create-invoice-form input:focus,
+.create-invoice-form select:focus {
   border-color: #8277e3;
   box-shadow: 0 0 0 3px #8277e31f;
 }
@@ -1135,6 +1140,7 @@ button.dialog-action-button {
 
 .mark-paid-button,
 .mark-refunded-button,
+.edit-invoice-button,
 .reminder-button,
 .download-button {
   display: inline-flex;
@@ -1149,6 +1155,10 @@ button.dialog-action-button {
   font-size: 10px;
   font-weight: 550;
   white-space: nowrap;
+}
+
+.edit-invoice-button:hover {
+  background: #f8f8fb;
 }
 
 .mark-paid-button {

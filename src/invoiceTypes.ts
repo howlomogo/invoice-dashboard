@@ -1,4 +1,5 @@
 export type InvoiceStatus = 'Paid' | 'Pending invoice' | 'Refunded'
+export type PaymentTermsDays = 0 | 7 | 14 | 30
 
 export type Invoice = {
   customer: string
@@ -8,6 +9,7 @@ export type Invoice = {
   date: string
   id: string
   amount: number
+  paymentTermsDays?: PaymentTermsDays
   status: InvoiceStatus
   color: string
   paidBy?: string

@@ -9,6 +9,7 @@ import {
   Download,
   Ellipsis,
   LoaderCircle,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
@@ -18,7 +19,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { generatedInvoices } from './data/generatedInvoices'
-import type { Invoice, InvoiceStatus } from './invoiceTypes'
+import type { Invoice, InvoiceStatus, PaymentTermsDays } from './invoiceTypes'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -61,6 +62,12 @@ type InvoiceComment = {
   author: string
   createdAt: string
 }
+type EditableInvoiceDetails = Pick<Invoice, 'customer' | 'email' | 'initials' | 'plan' | 'date' | 'amount' | 'paymentTermsDays'>
+type InvoiceEditDraft = Omit<EditableInvoiceDetails, 'amount' | 'paymentTermsDays'> & {
+  amount: string
+  id: string
+  paymentTermsDays: PaymentTermsDays
+}
 
 const statusOptions: { key: StatusKey; label: string; status: InvoiceStatus | null; dot: string }[] = [
   { key: 'paid', label: 'Paid', status: 'Paid', dot: 'paid-dot' },
@@ -74,6 +81,23 @@ const dateRanges: { value: DateRange; label: string }[] = [
   { value: '90d', label: 'Last 90 days' },
   { value: 'all', label: 'All time' },
 ]
+const invoicePlanOptions = [
+  'Annual platform plan',
+  'Design services',
+  'Enterprise annual',
+  'Implementation services',
+  'Pro monthly subscription',
+  'Team monthly',
+  'Wholesale custom order',
+  'Wholesale order',
+  'Wholesale stock order',
+]
+const paymentTermsOptions: { days: PaymentTermsDays; label: string }[] = [
+  { days: 0, label: 'Due on receipt' },
+  { days: 7, label: 'Net 7 days' },
+  { days: 14, label: 'Net 14 days' },
+  { days: 30, label: 'Net 30 days' },
+]
 const INVOICES_PER_PAGE = 10
 
 function dateDaysAgo(days: number) {
@@ -85,6 +109,23 @@ function dateDaysAgo(days: number) {
 
 function parseInvoiceDate(value: string) {
   return new Date(`${value}T12:00:00`)
+}
+
+function isPaymentTermsDays(value: unknown): value is PaymentTermsDays {
+  return value === 0 || value === 7 || value === 14 || value === 30
+}
+
+function getInvoiceInitials(name: string) {
+  const words = name.trim().split(/\s+/)
+  return (words.length > 1
+    ? `${words[0][0]}${words[words.length - 1][0]}`
+    : words[0].slice(0, 2)).toUpperCase()
+}
+
+function isValidInvoiceDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const date = new Date(`${value}T00:00:00.000Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value
 }
 
 function formatInvoiceDate(value: string) {
@@ -129,6 +170,52 @@ const INVOICE_STATUS_STORAGE_KEY = 'pulseflow.invoice-statuses.v1'
 const INVOICE_NOTES_STORAGE_KEY = 'pulseflow.invoice-notes.v1'
 const INVOICE_COMMENTS_STORAGE_KEY = 'pulseflow.invoice-comments.v1'
 const CREATED_INVOICES_STORAGE_KEY = 'pulseflow.created-invoices.v1'
+const INVOICE_EDITS_STORAGE_KEY = 'pulseflow.invoice-edits.v1'
+
+function isEditableInvoiceDetails(value: unknown): value is EditableInvoiceDetails {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const details = value as Record<string, unknown>
+  return typeof details.customer === 'string' &&
+    details.customer.trim().length > 0 &&
+    typeof details.email === 'string' &&
+    details.email.trim().length > 0 &&
+    typeof details.initials === 'string' &&
+    typeof details.plan === 'string' &&
+    details.plan.trim().length > 0 &&
+    isValidInvoiceDate(details.date) &&
+    typeof details.amount === 'number' &&
+    Number.isFinite(details.amount) &&
+    details.amount > 0 &&
+    (details.paymentTermsDays === undefined || isPaymentTermsDays(details.paymentTermsDays))
+}
+
+function isInvoiceEditsMap(value: unknown): value is Record<string, EditableInvoiceDetails> {
+  return typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.entries(value).every(([id, details]) => id.startsWith('INV-') && isEditableInvoiceDetails(details))
+}
+
+function loadInvoiceEdits(): Record<string, EditableInvoiceDetails> {
+  try {
+    const savedEdits = window.localStorage.getItem(INVOICE_EDITS_STORAGE_KEY)
+    if (savedEdits === null) return {}
+    const parsed: unknown = JSON.parse(savedEdits)
+    if (!isInvoiceEditsMap(parsed)) {
+      throw new Error('Stored invoice edit data is invalid.')
+    }
+    return parsed
+  } catch (error) {
+    toast.error(error instanceof Error
+      ? `Could not restore saved invoice edits. ${error.message}`
+      : 'Could not restore saved invoice edits.')
+    return {}
+  }
+}
+
+function persistInvoiceEdits(edits: Record<string, EditableInvoiceDetails>) {
+  window.localStorage.setItem(INVOICE_EDITS_STORAGE_KEY, JSON.stringify(edits))
+}
 
 function isCreatedInvoice(value: unknown): value is Invoice {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
@@ -144,6 +231,7 @@ function isCreatedInvoice(value: unknown): value is Invoice {
     typeof invoice.amount === 'number' &&
     Number.isFinite(invoice.amount) &&
     invoice.amount > 0 &&
+    (invoice.paymentTermsDays === undefined || isPaymentTermsDays(invoice.paymentTermsDays)) &&
     invoice.status === 'Pending invoice' &&
     typeof invoice.color === 'string'
 }
@@ -195,9 +283,10 @@ function isInvoiceStatusMap(value: unknown): value is Record<string, PersistedIn
 
 function loadInvoices() {
   const createdInvoices = loadCreatedInvoices()
-  const records = [...invoices, ...createdInvoices].sort((left, right) =>
-    right.date.localeCompare(left.date) || right.id.localeCompare(left.id),
-  )
+  const edits = loadInvoiceEdits()
+  const records = [...invoices, ...createdInvoices]
+    .map((invoice) => ({ ...invoice, ...edits[invoice.id] }))
+    .sort((left, right) => right.date.localeCompare(left.date) || right.id.localeCompare(left.id))
   try {
     const savedStatuses = window.localStorage.getItem(INVOICE_STATUS_STORAGE_KEY)
     if (savedStatuses === null) return records
@@ -433,9 +522,9 @@ function formatCurrency(value: number) {
   }).format(value)
 }
 
-function getDueDate(value: string) {
+function getDueDate(value: string, paymentTermsDays: PaymentTermsDays = 14) {
   const date = parseInvoiceDate(value)
-  date.setDate(date.getDate() + 14)
+  date.setDate(date.getDate() + paymentTermsDays)
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
 }
 
@@ -463,6 +552,8 @@ function App() {
   const [createEmail, setCreateEmail] = useState('')
   const [createPlan, setCreatePlan] = useState('')
   const [createAmount, setCreateAmount] = useState('')
+  const [createPaymentTermsDays, setCreatePaymentTermsDays] = useState<PaymentTermsDays>(14)
+  const [editDraft, setEditDraft] = useState<InvoiceEditDraft | null>(null)
   const [createDate, setCreateDate] = useState(() => {
     const today = new Date()
     return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
@@ -647,6 +738,7 @@ function App() {
     setCreateEmail('')
     setCreatePlan('')
     setCreateAmount('')
+    setCreatePaymentTermsDays(14)
     const today = new Date()
     setCreateDate(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`)
   }
@@ -665,18 +757,15 @@ function App() {
     }, 0)
     const year = Number(createDate.slice(0, 4))
     const id = `INV-${year}-${String(highestSequence + 1).padStart(3, '0')}`
-    const words = createCustomer.trim().split(/\s+/)
-    const initials = words.length > 1
-      ? `${words[0][0]}${words[words.length - 1][0]}`
-      : words[0].slice(0, 2)
     const invoice: Invoice = {
       customer: createCustomer.trim(),
       email: createEmail.trim(),
-      initials: initials.toUpperCase(),
+      initials: getInvoiceInitials(createCustomer),
       plan: createPlan.trim(),
       date: createDate,
       id,
       amount,
+      paymentTermsDays: createPaymentTermsDays,
       status: 'Pending invoice',
       color: 'violet',
     }
@@ -700,6 +789,68 @@ function App() {
       toast.error(error instanceof Error
         ? `Could not create the invoice. ${error.message}`
         : 'Could not create the invoice.')
+    }
+  }
+
+  const startEditingInvoice = (invoice: Invoice) => {
+    if (invoice.status !== 'Pending invoice') return
+    setEditDraft({
+      id: invoice.id,
+      customer: invoice.customer,
+      email: invoice.email,
+      initials: invoice.initials,
+      plan: invoice.plan,
+      date: invoice.date,
+      amount: String(invoice.amount),
+      paymentTermsDays: invoice.paymentTermsDays ?? 14,
+    })
+  }
+
+  const saveInvoiceEdits = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!editDraft) return
+
+    const originalInvoice = invoiceData.find((invoice) => invoice.id === editDraft.id)
+    if (!originalInvoice || originalInvoice.status !== 'Pending invoice') {
+      toast.error('Only pending invoices can be edited.')
+      setEditDraft(null)
+      return
+    }
+
+    const amount = Number(editDraft.amount)
+    if (!editDraft.customer.trim() ||
+      !editDraft.email.trim() ||
+      !editDraft.plan.trim() ||
+      !isValidInvoiceDate(editDraft.date) ||
+      !Number.isFinite(amount) ||
+      amount <= 0) {
+      toast.error('Complete all fields with a valid amount.')
+      return
+    }
+
+    const details: EditableInvoiceDetails = {
+      customer: editDraft.customer.trim(),
+      email: editDraft.email.trim(),
+      initials: getInvoiceInitials(editDraft.customer),
+      plan: editDraft.plan,
+      date: editDraft.date,
+      amount,
+      paymentTermsDays: editDraft.paymentTermsDays,
+    }
+    const nextInvoices = invoiceData
+      .map((invoice): Invoice => invoice.id === editDraft.id ? { ...invoice, ...details } : invoice)
+      .sort((left, right) => right.date.localeCompare(left.date) || right.id.localeCompare(left.id))
+    const nextEdits = { ...loadInvoiceEdits(), [editDraft.id]: details }
+
+    try {
+      persistInvoiceEdits(nextEdits)
+      setInvoiceData(nextInvoices)
+      setEditDraft(null)
+      toast.success(`Invoice ${editDraft.id} updated.`)
+    } catch (error) {
+      toast.error(error instanceof Error
+        ? `Could not save invoice changes. ${error.message}`
+        : 'Could not save invoice changes.')
     }
   }
 
@@ -911,12 +1062,11 @@ function App() {
             <div className="detail-section detail-dates">
               <span className="detail-label">Details</span>
               <div><span>Issued</span><strong>{formatInvoiceDate(detailInvoice.date)}</strong></div>
-              <div><span>Due</span><strong>{getDueDate(detailInvoice.date)}</strong></div>
+              <div><span>Due</span><strong>{getDueDate(detailInvoice.date, detailInvoice.paymentTermsDays)}</strong></div>
             </div>
             <div className="line-item"><span>{detailInvoice.plan}</span><strong>{formatCurrency(detailInvoice.amount)}</strong></div>
             <div className="totals">
               <div><span>Subtotal</span><span>{formatCurrency(detailInvoice.amount)}</span></div>
-              <div><span>Taxes</span><span>£0.00</span></div>
               <div className="grand-total"><strong>Total</strong><strong>{formatCurrency(detailInvoice.amount)}</strong></div>
             </div>
             <section className="internal-notes" aria-labelledby={`invoice-notes-heading-${detailInvoice.id}`}>
@@ -962,6 +1112,11 @@ function App() {
             }}
           >
           <div className="detail-actions">
+            {detailInvoice.status === 'Pending invoice' && (
+              <button type="button" className="edit-invoice-button" onClick={() => startEditingInvoice(detailInvoice)}>
+                <Pencil size={14} /> Edit invoice
+              </button>
+            )}
             {(detailInvoice.status === 'Pending invoice' ||
               (savingInvoiceId === detailInvoice.id && savingInvoiceStatus === 'Paid')) && (
               <button
@@ -1018,6 +1173,64 @@ function App() {
             </DialogFooter>
           </DialogContent>
           </Dialog>
+          <Dialog
+            open={editDraft !== null}
+            onOpenChange={(open) => {
+              if (!open) setEditDraft(null)
+            }}
+          >
+            {editDraft && (
+              <DialogContent className="edit-invoice-dialog">
+                <DialogHeader>
+                  <DialogTitle>Edit invoice</DialogTitle>
+                  <DialogDescription>Only pending invoices can be edited. Changes are saved on this device.</DialogDescription>
+                </DialogHeader>
+                <form className="create-invoice-form" onSubmit={saveInvoiceEdits}>
+                  <label>
+                    <span>Customer/company</span>
+                    <input required value={editDraft.customer} onChange={(event) => setEditDraft({ ...editDraft, customer: event.target.value })} />
+                  </label>
+                  <label>
+                    <span>Billing email</span>
+                    <input required type="email" value={editDraft.email} onChange={(event) => setEditDraft({ ...editDraft, email: event.target.value })} />
+                  </label>
+                  <label>
+                    <span>Plan/order</span>
+                    <select required value={editDraft.plan} onChange={(event) => setEditDraft({ ...editDraft, plan: event.target.value })}>
+                      {invoicePlanOptions.map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+                    </select>
+                  </label>
+                  <div className="create-invoice-form-row">
+                    <label>
+                      <span>Amount</span>
+                      <input required type="number" min="0.01" step="0.01" value={editDraft.amount} onChange={(event) => setEditDraft({ ...editDraft, amount: event.target.value })} />
+                    </label>
+                    <label>
+                      <span>Issue date</span>
+                      <input required type="date" value={editDraft.date} onChange={(event) => setEditDraft({ ...editDraft, date: event.target.value })} />
+                    </label>
+                  </div>
+                  <label>
+                    <span>Payment terms</span>
+                    <select
+                      required
+                      value={editDraft.paymentTermsDays}
+                      onChange={(event) => {
+                        const days = Number(event.target.value)
+                        if (isPaymentTermsDays(days)) setEditDraft({ ...editDraft, paymentTermsDays: days })
+                      }}
+                    >
+                      {paymentTermsOptions.map((option) => <option key={option.days} value={option.days}>{option.label}</option>)}
+                    </select>
+                  </label>
+                  <DialogFooter>
+                    <DialogClose render={<Button variant="outline" className="dialog-action-button" />}>Cancel</DialogClose>
+                    <Button type="submit" className="create-invoice-button dialog-action-button">Save changes</Button>
+                  </DialogFooter>
+                </form>
+              </DialogContent>
+            )}
+          </Dialog>
           </> : <div className="detail-empty">{filteredInvoices.length ? 'Select an invoice to view its details.' : 'No invoice matches the current filters.'}</div>}
         </aside>
       </div>
@@ -1038,7 +1251,10 @@ function App() {
             </label>
             <label>
               <span>Plan/order</span>
-              <input required value={createPlan} onChange={(event) => setCreatePlan(event.target.value)} placeholder="Annual platform plan" />
+              <select required value={createPlan} onChange={(event) => setCreatePlan(event.target.value)}>
+                <option value="" disabled>Choose a plan or order</option>
+                {invoicePlanOptions.map((plan) => <option key={plan} value={plan}>{plan}</option>)}
+              </select>
             </label>
             <div className="create-invoice-form-row">
               <label>
@@ -1050,6 +1266,19 @@ function App() {
                 <input required type="date" value={createDate} onChange={(event) => setCreateDate(event.target.value)} />
               </label>
             </div>
+            <label>
+              <span>Payment terms</span>
+              <select
+                required
+                value={createPaymentTermsDays}
+                onChange={(event) => {
+                  const days = Number(event.target.value)
+                  if (isPaymentTermsDays(days)) setCreatePaymentTermsDays(days)
+                }}
+              >
+                {paymentTermsOptions.map((option) => <option key={option.days} value={option.days}>{option.label}</option>)}
+              </select>
+            </label>
             <DialogFooter>
               <DialogClose render={<Button variant="outline" className="dialog-action-button" />}>Cancel</DialogClose>
               <Button type="submit" className="create-invoice-button dialog-action-button">Create invoice</Button>
