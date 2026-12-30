@@ -26,6 +26,29 @@ button {
   color: inherit;
 }
 
+button:not(:disabled) {
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    color 150ms ease,
+    filter 150ms ease;
+}
+
+@media (hover: hover) {
+  button:not(:disabled):hover {
+    filter: brightness(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled) {
+    transition: none;
+  }
+
+}
+
 .dashboard-shell {
   width: min(100%, 1660px);
   min-height: 100vh;
