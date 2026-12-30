@@ -45,7 +45,7 @@ import {
 import { Toaster } from '@/components/ui/sonner'
 import './App.css'
 
-type StatusKey = 'paid' | 'pending' | 'refunded' | 'overdue'
+type StatusKey = 'paid' | 'pending' | 'refunded' | 'due-soon' | 'overdue'
 type DateRange = '7d' | '30d' | '90d' | 'all'
 type InvoiceSortKey = 'customer' | 'plan' | 'date' | 'dueDate' | 'id' | 'amount' | 'status'
 type InvoiceSort = { key: InvoiceSortKey; direction: 'asc' | 'desc' }
@@ -78,6 +78,7 @@ const statusOptions: { key: StatusKey; label: string; status: InvoiceStatus | nu
   { key: 'paid', label: 'Paid', status: 'Paid', dot: 'paid-dot' },
   { key: 'pending', label: 'Pending invoice', status: 'Pending invoice', dot: 'pending-dot' },
   { key: 'refunded', label: 'Refunded', status: 'Refunded', dot: 'refunded-dot' },
+  { key: 'due-soon', label: 'Due soon', status: null, dot: 'due-soon-dot' },
   { key: 'overdue', label: 'Overdue', status: null, dot: 'overdue-dot' },
 ]
 
@@ -106,11 +107,16 @@ const paymentTermsOptions: { days: PaymentTermsDays; label: string }[] = [
 ]
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
 type PageSize = (typeof PAGE_SIZE_OPTIONS)[number]
+const DUE_SOON_DAYS = 7
 
 function dateDaysAgo(days: number) {
+  return dateDaysFromToday(-days)
+}
+
+function dateDaysFromToday(offsetDays: number) {
   const date = new Date()
   date.setHours(12, 0, 0, 0)
-  date.setDate(date.getDate() - days)
+  date.setDate(date.getDate() + offsetDays)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
@@ -574,6 +580,12 @@ function isOverdueInvoice(invoice: Invoice) {
     getDueDateIso(invoice.date, invoice.paymentTermsDays ?? 14) < dateDaysAgo(0)
 }
 
+function isDueSoonInvoice(invoice: Invoice) {
+  if (invoice.status !== 'Pending invoice') return false
+  const dueDate = getDueDateIso(invoice.date, invoice.paymentTermsDays ?? 14)
+  return dueDate >= dateDaysFromToday(0) && dueDate <= dateDaysFromToday(DUE_SOON_DAYS)
+}
+
 function downloadInvoicesCsv(invoicesToExport: Invoice[]) {
   if (!invoicesToExport.length) {
     toast.error('There are no invoices matching the current filters to export.')
@@ -785,7 +797,9 @@ function App() {
       const matchesStatus = !filters.statuses.length || filters.statuses.some((key) =>
         key === 'overdue'
           ? isOverdueInvoice(invoice)
-          : statusOptions.find((option) => option.key === key)?.status === invoice.status,
+          : key === 'due-soon'
+            ? isDueSoonInvoice(invoice)
+            : statusOptions.find((option) => option.key === key)?.status === invoice.status,
       )
       const matchesSearch = !query ||
         [invoice.customer, invoice.email, invoice.plan, invoice.id].some((value) => value.toLowerCase().includes(query))
@@ -816,8 +830,16 @@ function App() {
           comparison = left.amount - right.amount
           break
         case 'status': {
-          const leftStatus = isOverdueInvoice(left) ? 'Overdue' : left.status
-          const rightStatus = isOverdueInvoice(right) ? 'Overdue' : right.status
+          const leftStatus = isOverdueInvoice(left)
+            ? 'Overdue'
+            : isDueSoonInvoice(left)
+              ? 'Due soon'
+              : left.status
+          const rightStatus = isOverdueInvoice(right)
+            ? 'Overdue'
+            : isDueSoonInvoice(right)
+              ? 'Due soon'
+              : right.status
           comparison = leftStatus.localeCompare(rightStatus)
           break
         }
@@ -1263,6 +1285,7 @@ function App() {
                       <td>
                         <div className="status-badges">
                           <StatusBadge status={invoice.status} />
+                          {isDueSoonInvoice(invoice) && <StatusBadge status="Due soon" />}
                           {isOverdueInvoice(invoice) && <StatusBadge status="Overdue" />}
                         </div>
                       </td>
@@ -1424,6 +1447,7 @@ function App() {
               <div className="status-summary">
                 <div className="status-indicators">
                   <StatusBadge status={detailInvoice.status} />
+                  {isDueSoonInvoice(detailInvoice) && <StatusBadge status="Due soon" />}
                   {isOverdueInvoice(detailInvoice) && <StatusBadge status="Overdue" />}
                 </div>
                 {detailInvoice.status === 'Paid' && detailInvoice.paidBy && detailInvoice.paidAt && (
@@ -1752,9 +1776,11 @@ function StatusBadge({ status }: { status: string }) {
     ? 'paid'
     : status === 'Refunded'
       ? 'refunded'
-      : status === 'Overdue'
-        ? 'overdue'
-        : 'pending'
+      : status === 'Due soon'
+        ? 'due-soon'
+        : status === 'Overdue'
+          ? 'overdue'
+          : 'pending'
   return <span className={`status-badge ${className}`}><i />{status}</span>
 }
 

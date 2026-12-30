@@ -306,6 +306,10 @@ button:not(:disabled) {
   background: #98a0ae;
 }
 
+.due-soon-dot {
+  background: #6491cd;
+}
+
 .overdue-dot {
   background: #c86a68;
 }
@@ -815,6 +819,16 @@ button.dialog-action-button {
 
 .status-badge.refunded i {
   background: #98a0ae;
+}
+
+.status-badge.due-soon {
+  border-color: #d4e2f5;
+  color: #496e9c;
+  background: #edf4fd;
+}
+
+.status-badge.due-soon i {
+  background: #6491cd;
 }
 
 .status-badge.overdue {
