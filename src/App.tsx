@@ -528,6 +528,95 @@ function getDueDate(value: string, paymentTermsDays: PaymentTermsDays = 14) {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
 }
 
+function openInvoiceReminderEmail(invoice: Invoice) {
+  const atIndex = invoice.email.lastIndexOf('@')
+  const recipient = atIndex > 0 && atIndex < invoice.email.length - 1
+    ? `${invoice.email.slice(0, atIndex)}@${invoice.email.slice(atIndex + 1)}.invalid`
+    : 'invoice-reminder@example.invalid'
+  const dueDate = getDueDate(invoice.date, invoice.paymentTermsDays)
+  const subject = `[TEST ONLY] Reminder: invoice ${invoice.id} due ${dueDate}`
+  const body = [
+    `Hi ${invoice.customer},`,
+    '',
+    `This is a friendly reminder that invoice ${invoice.id} for ${formatCurrency(invoice.amount)} is due on ${dueDate}.`,
+    '',
+    'This is a test draft. Its recipient uses the reserved .invalid domain and cannot receive email.',
+    '',
+    'Please let us know if you have any questions.',
+    '',
+    'Best,',
+    'PulseFlow',
+  ].join('\n')
+
+  window.location.href = `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
+function escapeCsvCell(value: string) {
+  const safeValue = /^[\t\r ]*[=+\-@]/.test(value) ? `'${value}` : value
+  return `"${safeValue.replaceAll('"', '""')}"`
+}
+
+function getDueDateIso(value: string, paymentTermsDays: PaymentTermsDays) {
+  const date = parseInvoiceDate(value)
+  date.setDate(date.getDate() + paymentTermsDays)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+}
+
+function downloadInvoicesCsv(invoicesToExport: Invoice[]) {
+  if (!invoicesToExport.length) {
+    toast.error('There are no invoices matching the current filters to export.')
+    return
+  }
+
+  const headers = [
+    'Invoice ID',
+    'Customer',
+    'Billing email',
+    'Plan / order',
+    'Issue date',
+    'Due date',
+    'Payment terms',
+    'Amount (GBP)',
+    'Status',
+  ]
+  const rows = invoicesToExport.map((invoice) => {
+    const paymentTermsDays = invoice.paymentTermsDays ?? 14
+    const paymentTermsLabel = paymentTermsOptions.find((option) => option.days === paymentTermsDays)?.label ?? 'Net 14 days'
+    return [
+      invoice.id,
+      invoice.customer,
+      invoice.email,
+      invoice.plan,
+      invoice.date,
+      getDueDateIso(invoice.date, paymentTermsDays),
+      paymentTermsLabel,
+      invoice.amount.toFixed(2),
+      invoice.status,
+    ]
+  })
+  const csv = [headers, ...rows]
+    .map((row) => row.map(escapeCsvCell).join(','))
+    .join('\r\n')
+
+  try {
+    const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })
+    const downloadUrl = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.download = `invoices-${dateDaysAgo(0)}.csv`
+    link.style.display = 'none'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000)
+    toast.success(`Exported ${invoicesToExport.length} invoices to CSV.`)
+  } catch (error) {
+    toast.error(error instanceof Error
+      ? `Could not export invoices. ${error.message}`
+      : 'Could not export invoices.')
+  }
+}
+
 function downloadInvoicePdf(invoice: Invoice) {
   const printWindow = window.open('', '_blank')
   if (!printWindow) {
@@ -999,7 +1088,7 @@ function App() {
         </div>
         <div className="filter-actions">
           <button type="button" className="small-button" onClick={resetFilters}>Reset filters</button>
-          <button type="button" className="small-button export-button"><Download size={14} /> Export CSV</button>
+          <button type="button" className="small-button export-button" onClick={() => downloadInvoicesCsv(filteredInvoices)}><Download size={14} /> Export CSV</button>
         </div>
       </div>
 
@@ -1228,7 +1317,7 @@ function App() {
                   : <><RotateCcw size={15} /> Mark as refunded</>}
               </button>
             )}
-            <div><button type="button" className="reminder-button"><Bell size={14} /> Send reminder</button><button type="button" className="download-button" onClick={() => downloadInvoicePdf(detailInvoice)}><Download size={14} /> Download PDF</button></div>
+            <div><button type="button" className="reminder-button" onClick={() => openInvoiceReminderEmail(detailInvoice)}><Bell size={14} /> Send reminder</button><button type="button" className="download-button" onClick={() => downloadInvoicePdf(detailInvoice)}><Download size={14} /> Download PDF</button></div>
           </div>
           <DialogContent className="invoice-status-dialog">
             <DialogHeader>
