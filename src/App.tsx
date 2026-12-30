@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { FormEvent, PointerEvent as ReactPointerEvent } from 'react'
 import {
   Bell,
   ArrowDown,
@@ -823,6 +823,49 @@ function App() {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState<PageSize>(10)
   const [invoiceSort, setInvoiceSort] = useState<InvoiceSort>({ key: 'date', direction: 'desc' })
+  const tableDragRef = useRef<{ pointerId: number; startX: number; scrollLeft: number; dragging: boolean } | null>(null)
+  const suppressTableClickRef = useRef(false)
+
+  const handleTablePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    suppressTableClickRef.current = false
+    if (event.pointerType !== 'mouse' || event.button !== 0) return
+    if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [role="button"]')) return
+
+    tableDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      scrollLeft: event.currentTarget.scrollLeft,
+      dragging: false,
+    }
+  }
+
+  const handleTablePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = tableDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+
+    const delta = event.clientX - drag.startX
+    if (!drag.dragging && Math.abs(delta) < 4) return
+
+    if (!drag.dragging) {
+      drag.dragging = true
+      event.currentTarget.setPointerCapture(event.pointerId)
+      event.currentTarget.classList.add('is-dragging')
+    }
+
+    event.preventDefault()
+    event.currentTarget.scrollLeft = drag.scrollLeft - delta
+  }
+
+  const handleTablePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = tableDragRef.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+
+    if (drag.dragging) {
+      suppressTableClickRef.current = true
+      event.currentTarget.classList.remove('is-dragging')
+    }
+    tableDragRef.current = null
+  }
 
   useEffect(() => {
     let active = true
@@ -1347,6 +1390,16 @@ function App() {
               role="region"
               aria-label="Invoice table. Scroll horizontally to see all columns."
               tabIndex={0}
+              onPointerDown={handleTablePointerDown}
+              onPointerMove={handleTablePointerMove}
+              onPointerUp={handleTablePointerEnd}
+              onPointerCancel={handleTablePointerEnd}
+              onClickCapture={(event) => {
+                if (!suppressTableClickRef.current) return
+                suppressTableClickRef.current = false
+                event.preventDefault()
+                event.stopPropagation()
+              }}
             >
               <table className="transactions-table">
                 <colgroup>
