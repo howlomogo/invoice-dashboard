@@ -9,7 +9,7 @@ export type Invoice = {
   date: string
   id: string
   amount: number
-  paymentTermsDays?: PaymentTermsDays
+  paymentTermsDays: PaymentTermsDays
   status: InvoiceStatus
   color: string
   paidBy?: string

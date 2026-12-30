@@ -1,13 +1,11 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { faker } from '@faker-js/faker'
-import type { Invoice, InvoiceStatus } from '../src/invoiceTypes.js'
+import type { Faker } from '@faker-js/faker'
+import type { Invoice, InvoiceStatus, PaymentTermsDays } from '../invoiceTypes'
 
-const INVOICE_COUNT = 241
-const FIRST_INVOICE_NUMBER = 90
-const GENERATOR_SEED = 20261229
+const INVOICE_COUNT = 250
+const FIRST_INVOICE_NUMBER = 1
 const MONTH_COUNT = 12
+const MONTHLY_GROWTH_FACTOR = 1.2
+const PAYMENT_TERMS_DAYS: PaymentTermsDays[] = [0, 7, 14, 30]
 const MOCK_AUTHORS = ['Alex Morgan', 'Jamie Chen', 'Taylor Brooks', 'Casey Nguyen', 'Riley Thompson']
 const SAMPLE_PLANS = [
   'Pro monthly subscription',
@@ -25,7 +23,7 @@ const INVOICE_STATUSES: { weight: number; value: InvoiceStatus }[] = [
   { weight: 1, value: 'Refunded' },
 ]
 const MONTHLY_INVOICE_WEIGHTS = Array.from({ length: MONTH_COUNT }, (_, index) => ({
-  weight: 0.7 + (0.6 * index) / (MONTH_COUNT - 1),
+  weight: MONTHLY_GROWTH_FACTOR ** index,
   value: index,
 }))
 
@@ -48,10 +46,9 @@ function getRefundedAt(invoiceDate: string) {
   return refundedAt.toISOString()
 }
 
-function generateInvoices(): Invoice[] {
-  faker.seed(GENERATOR_SEED)
-  const today = new Date()
-  today.setUTCHours(0, 0, 0, 0)
+export function generateInvoices(faker: Faker, seed: number, now = new Date()): Invoice[] {
+  faker.seed(seed)
+  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
   const firstMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - MONTH_COUNT + 1, 1, 12))
   const latestDate = new Date(today)
   latestDate.setUTCDate(latestDate.getUTCDate() - 1)
@@ -74,8 +71,9 @@ function generateInvoices(): Invoice[] {
       initials: getInitials(customer),
       plan: faker.helpers.arrayElement(SAMPLE_PLANS),
       date,
-      id: `INV-2026-${String(invoiceNumber).padStart(3, '0')}`,
-      amount: Math.max(49, Math.round(faker.number.int({ min: 49, max: 5200 }) * amountGrowth)),
+      id: `INV-${today.getUTCFullYear()}-${String(invoiceNumber).padStart(3, '0')}`,
+      amount: Math.max(49, Math.round(faker.number.int({ min: 49, max: 2999 }) * amountGrowth)),
+      paymentTermsDays: faker.helpers.arrayElement(PAYMENT_TERMS_DAYS),
       status,
       color: faker.helpers.arrayElement(SAMPLE_COLORS),
       ...(status === 'Paid' ? {
@@ -89,10 +87,3 @@ function generateInvoices(): Invoice[] {
     }
   })
 }
-
-const outputPath = fileURLToPath(new URL('../src/data/generatedInvoices.ts', import.meta.url))
-const generatedFile = `import type { Invoice } from '../invoiceTypes'\n\nexport const generatedInvoices: Invoice[] = ${JSON.stringify(generateInvoices(), null, 2)}\n`
-
-mkdirSync(dirname(outputPath), { recursive: true })
-writeFileSync(outputPath, generatedFile)
-console.log(`Generated ${INVOICE_COUNT} invoices in ${outputPath}`)

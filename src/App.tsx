@@ -21,7 +21,6 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { generatedInvoices } from './data/generatedInvoices'
 import type { Invoice, InvoiceStatus, PaymentTermsDays } from './invoiceTypes'
 import { Button } from '@/components/ui/button'
 import {
@@ -66,6 +65,10 @@ type InvoiceComment = {
   text: string
   author: string
   createdAt: string
+}
+type DemoInvoiceSnapshot = {
+  version: 1
+  invoices: Invoice[]
 }
 type EditableInvoiceDetails = Pick<Invoice, 'customer' | 'email' | 'initials' | 'plan' | 'date' | 'amount' | 'paymentTermsDays'>
 type InvoiceEditDraft = Omit<EditableInvoiceDetails, 'amount' | 'paymentTermsDays'> & {
@@ -159,26 +162,9 @@ function sampleRefundTime(invoiceDate: string) {
   return refundedAt.toISOString()
 }
 
-const MOCK_AUTHORS = ['Alex Morgan', 'Jamie Chen', 'Taylor Brooks', 'Casey Nguyen', 'Riley Thompson']
-const MOCK_CURRENT_USER = MOCK_AUTHORS[0]
+const MOCK_CURRENT_USER = 'Alex Morgan'
 
-const seedInvoices: Invoice[] = [
-  { customer: 'Acme Design Studio', email: 'billing@acmedesign.co', initials: 'AC', plan: 'Wholesale custom order', date: dateDaysAgo(2), id: 'INV-2026-089', amount: 1200, status: 'Pending invoice', color: 'violet' },
-  { customer: 'Sarah Jenkins', email: 'sarah@jenkins.co', initials: 'SJ', plan: 'Pro monthly subscription', date: dateDaysAgo(3), id: 'INV-2026-088', amount: 49, status: 'Paid', color: 'peach', paidBy: MOCK_AUTHORS[0], paidAt: samplePaymentTime(dateDaysAgo(3)) },
-  { customer: 'Nova Ventures', email: 'finance@novaventures.io', initials: 'NV', plan: 'Enterprise annual', date: dateDaysAgo(5), id: 'INV-2026-087', amount: 3600, status: 'Paid', color: 'blue', paidBy: MOCK_AUTHORS[1], paidAt: samplePaymentTime(dateDaysAgo(5)) },
-  { customer: 'David Kim', email: 'david@teammonthly.com', initials: 'DK', plan: 'Team monthly', date: dateDaysAgo(6), id: 'INV-2026-086', amount: 120, status: 'Refunded', color: 'green', refundedBy: MOCK_AUTHORS[0], refundedAt: sampleRefundTime(dateDaysAgo(6)) },
-  { customer: 'Bloom Digital', email: 'accounts@bloom.digital', initials: 'BD', plan: 'Wholesale order', date: dateDaysAgo(8), id: 'INV-2026-085', amount: 850, status: 'Paid', color: 'pink', paidBy: MOCK_AUTHORS[2], paidAt: samplePaymentTime(dateDaysAgo(8)) },
-  { customer: 'Meridian Studio', email: 'finance@meridian.studio', initials: 'MS', plan: 'Design services', date: dateDaysAgo(24), id: 'INV-2026-084', amount: 720, status: 'Paid', color: 'blue', paidBy: MOCK_AUTHORS[3], paidAt: samplePaymentTime(dateDaysAgo(24)) },
-  { customer: 'Orbit Commerce', email: 'billing@orbitcommerce.com', initials: 'OC', plan: 'Wholesale stock order', date: dateDaysAgo(52), id: 'INV-2026-083', amount: 2450, status: 'Pending invoice', color: 'green' },
-  { customer: 'Lumen Works', email: 'accounts@lumenworks.co', initials: 'LW', plan: 'Annual platform plan', date: dateDaysAgo(78), id: 'INV-2026-082', amount: 1800, status: 'Refunded', color: 'pink', refundedBy: MOCK_AUTHORS[1], refundedAt: sampleRefundTime(dateDaysAgo(78)) },
-  { customer: 'Northstar Labs', email: 'ap@northstarlabs.com', initials: 'NL', plan: 'Implementation services', date: dateDaysAgo(125), id: 'INV-2026-081', amount: 5200, status: 'Paid', color: 'violet', paidBy: MOCK_AUTHORS[4], paidAt: samplePaymentTime(dateDaysAgo(125)) },
-]
-
-const invoices: Invoice[] = [
-  ...seedInvoices,
-  ...generatedInvoices,
-].sort((left, right) => right.date.localeCompare(left.date) || right.id.localeCompare(left.id))
-
+const DEMO_INVOICES_STORAGE_KEY = 'pulseflow.demo-invoices.v1'
 const INVOICE_STATUS_STORAGE_KEY = 'pulseflow.invoice-statuses.v1'
 const INVOICE_NOTES_STORAGE_KEY = 'pulseflow.invoice-notes.v1'
 const INVOICE_COMMENTS_STORAGE_KEY = 'pulseflow.invoice-comments.v1'
@@ -199,7 +185,7 @@ function isEditableInvoiceDetails(value: unknown): value is EditableInvoiceDetai
     typeof details.amount === 'number' &&
     Number.isFinite(details.amount) &&
     details.amount > 0 &&
-    (details.paymentTermsDays === undefined || isPaymentTermsDays(details.paymentTermsDays))
+    isPaymentTermsDays(details.paymentTermsDays)
 }
 
 function isInvoiceEditsMap(value: unknown): value is Record<string, EditableInvoiceDetails> {
@@ -244,7 +230,7 @@ function isCreatedInvoice(value: unknown): value is Invoice {
     typeof invoice.amount === 'number' &&
     Number.isFinite(invoice.amount) &&
     invoice.amount > 0 &&
-    (invoice.paymentTermsDays === undefined || isPaymentTermsDays(invoice.paymentTermsDays)) &&
+    isPaymentTermsDays(invoice.paymentTermsDays) &&
     invoice.status === 'Pending invoice' &&
     typeof invoice.color === 'string'
 }
@@ -294,10 +280,84 @@ function isInvoiceStatusMap(value: unknown): value is Record<string, PersistedIn
     Object.entries(value).every(([id, status]) => id.startsWith('INV-') && isPersistedInvoiceStatus(status))
 }
 
-function loadInvoices() {
+function isStoredDemoInvoice(value: unknown): value is Invoice {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const invoice = value as Record<string, unknown>
+  const isOptionalDate = (date: unknown) =>
+    date === undefined || (typeof date === 'string' && !Number.isNaN(Date.parse(date)))
+
+  return typeof invoice.customer === 'string' &&
+    typeof invoice.email === 'string' &&
+    typeof invoice.initials === 'string' &&
+    typeof invoice.plan === 'string' &&
+    isValidInvoiceDate(invoice.date) &&
+    typeof invoice.id === 'string' &&
+    /^INV-\d{4}-\d+$/.test(invoice.id) &&
+    typeof invoice.amount === 'number' &&
+    Number.isFinite(invoice.amount) &&
+    invoice.amount > 0 &&
+    isPaymentTermsDays(invoice.paymentTermsDays) &&
+    isInvoiceStatus(invoice.status) &&
+    typeof invoice.color === 'string' &&
+    (invoice.paidBy === undefined || typeof invoice.paidBy === 'string') &&
+    isOptionalDate(invoice.paidAt) &&
+    (invoice.refundedBy === undefined || typeof invoice.refundedBy === 'string') &&
+    isOptionalDate(invoice.refundedAt)
+}
+
+function isDemoInvoiceSnapshot(value: unknown): value is DemoInvoiceSnapshot {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const snapshot = value as Record<string, unknown>
+  return snapshot.version === 1 &&
+    Array.isArray(snapshot.invoices) &&
+    snapshot.invoices.length > 0 &&
+    snapshot.invoices.every(isStoredDemoInvoice)
+}
+
+async function createDemoInvoiceSnapshot(): Promise<DemoInvoiceSnapshot> {
+  const savedSnapshot = window.localStorage.getItem(DEMO_INVOICES_STORAGE_KEY)
+  if (savedSnapshot !== null) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(savedSnapshot)
+    } catch {
+      throw new Error('Stored demo invoice data is not valid JSON.')
+    }
+    if (!isDemoInvoiceSnapshot(parsed)) {
+      throw new Error('Stored demo invoice data is invalid.')
+    }
+    return parsed
+  }
+
+  const [{ faker }, { generateInvoices }] = await Promise.all([
+    import('@faker-js/faker/locale/en_GB'),
+    import('./data/generateInvoices'),
+  ])
+  const seed = window.crypto.getRandomValues(new Uint32Array(1))[0]
+  const invoices = generateInvoices(faker, seed)
+    .sort((left, right) => right.date.localeCompare(left.date) || right.id.localeCompare(left.id))
+  const snapshot: DemoInvoiceSnapshot = { version: 1, invoices }
+  window.localStorage.setItem(DEMO_INVOICES_STORAGE_KEY, JSON.stringify(snapshot))
+  return snapshot
+}
+
+let demoInvoiceSnapshotPromise: Promise<DemoInvoiceSnapshot> | null = null
+
+function loadDemoInvoiceSnapshot() {
+  if (!demoInvoiceSnapshotPromise) {
+    demoInvoiceSnapshotPromise = createDemoInvoiceSnapshot().catch((error: unknown) => {
+      demoInvoiceSnapshotPromise = null
+      throw error
+    })
+  }
+  return demoInvoiceSnapshotPromise
+}
+
+async function loadInvoices() {
+  const snapshot = await loadDemoInvoiceSnapshot()
   const createdInvoices = loadCreatedInvoices()
   const edits = loadInvoiceEdits()
-  const records = [...invoices, ...createdInvoices]
+  const records = [...snapshot.invoices, ...createdInvoices]
     .map((invoice) => ({ ...invoice, ...edits[invoice.id] }))
     .sort((left, right) => right.date.localeCompare(left.date) || right.id.localeCompare(left.id))
   try {
@@ -535,7 +595,7 @@ function formatCurrency(value: number) {
   }).format(value)
 }
 
-function getDueDate(value: string, paymentTermsDays: PaymentTermsDays = 14) {
+function getDueDate(value: string, paymentTermsDays: PaymentTermsDays) {
   const date = parseInvoiceDate(value)
   date.setDate(date.getDate() + paymentTermsDays)
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
@@ -577,12 +637,12 @@ function getDueDateIso(value: string, paymentTermsDays: PaymentTermsDays) {
 
 function isOverdueInvoice(invoice: Invoice) {
   return invoice.status === 'Pending invoice' &&
-    getDueDateIso(invoice.date, invoice.paymentTermsDays ?? 14) < dateDaysAgo(0)
+    getDueDateIso(invoice.date, invoice.paymentTermsDays) < dateDaysAgo(0)
 }
 
 function isDueSoonInvoice(invoice: Invoice) {
   if (invoice.status !== 'Pending invoice') return false
-  const dueDate = getDueDateIso(invoice.date, invoice.paymentTermsDays ?? 14)
+  const dueDate = getDueDateIso(invoice.date, invoice.paymentTermsDays)
   return dueDate >= dateDaysFromToday(0) && dueDate <= dateDaysFromToday(DUE_SOON_DAYS)
 }
 
@@ -604,7 +664,7 @@ function downloadInvoicesCsv(invoicesToExport: Invoice[]) {
     'Status',
   ]
   const rows = invoicesToExport.map((invoice) => {
-    const paymentTermsDays = invoice.paymentTermsDays ?? 14
+    const paymentTermsDays = invoice.paymentTermsDays
     const paymentTermsLabel = paymentTermsOptions.find((option) => option.days === paymentTermsDays)?.label ?? 'Net 14 days'
     return [
       invoice.id,
@@ -741,8 +801,10 @@ function saveInvoiceStatus(invoiceId: string) {
 function App() {
   const [filters, setFilters] = useState(readFiltersFromUrl)
   const [searchInput, setSearchInput] = useState(filters.search)
-  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(invoices[0]?.id ?? null)
-  const [invoiceData, setInvoiceData] = useState<Invoice[]>(loadInvoices)
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
+  const [invoiceData, setInvoiceData] = useState<Invoice[]>([])
+  const [isLoadingInvoices, setIsLoadingInvoices] = useState(true)
+  const [invoiceLoadError, setInvoiceLoadError] = useState<string | null>(null)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [duplicateSourceInvoiceId, setDuplicateSourceInvoiceId] = useState<string | null>(null)
   const [createCustomer, setCreateCustomer] = useState('')
@@ -761,6 +823,26 @@ function App() {
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState<PageSize>(10)
   const [invoiceSort, setInvoiceSort] = useState<InvoiceSort>({ key: 'date', direction: 'desc' })
+
+  useEffect(() => {
+    let active = true
+    loadInvoices()
+      .then((records) => {
+        if (!active) return
+        setInvoiceData(records)
+        setSelectedInvoiceId(records[0]?.id ?? null)
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        setInvoiceLoadError(error instanceof Error ? error.message : 'An unexpected error occurred.')
+      })
+      .finally(() => {
+        if (active) setIsLoadingInvoices(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const updateFilters = useCallback((updates: Partial<Filters>, replace = false) => {
     const next = { ...filters, ...updates }
@@ -820,8 +902,8 @@ function App() {
           comparison = left.date.localeCompare(right.date)
           break
         case 'dueDate':
-          comparison = getDueDateIso(left.date, left.paymentTermsDays ?? 14)
-            .localeCompare(getDueDateIso(right.date, right.paymentTermsDays ?? 14))
+          comparison = getDueDateIso(left.date, left.paymentTermsDays)
+            .localeCompare(getDueDateIso(right.date, right.paymentTermsDays))
           break
         case 'id':
           comparison = left.id.localeCompare(right.id, undefined, { numeric: true })
@@ -1011,7 +1093,7 @@ function App() {
     setCreateEmail(invoice.email)
     setCreatePlan(invoice.plan)
     setCreateAmount(String(invoice.amount))
-    setCreatePaymentTermsDays(invoice.paymentTermsDays ?? 14)
+    setCreatePaymentTermsDays(invoice.paymentTermsDays)
     setDuplicateSourceInvoiceId(invoice.id)
     setCreateDialogOpen(true)
   }
@@ -1076,7 +1158,7 @@ function App() {
       plan: invoice.plan,
       date: invoice.date,
       amount: String(invoice.amount),
-      paymentTermsDays: invoice.paymentTermsDays ?? 14,
+      paymentTermsDays: invoice.paymentTermsDays,
     })
   }
 
@@ -1126,6 +1208,26 @@ function App() {
         ? `Could not save invoice changes. ${error.message}`
         : 'Could not save invoice changes.')
     }
+  }
+
+  if (isLoadingInvoices) {
+    return (
+      <div className="dashboard-shell">
+        <main aria-busy="true" aria-live="polite">Preparing demo invoices...</main>
+        <Toaster position="bottom-right" />
+      </div>
+    )
+  }
+  if (invoiceLoadError) {
+    return (
+      <div className="dashboard-shell">
+        <main role="alert">
+          <p>Could not load demo invoices. {invoiceLoadError}</p>
+          <button type="button" onClick={() => window.location.reload()}>Reload page</button>
+        </main>
+        <Toaster position="bottom-right" />
+      </div>
+    )
   }
 
   return (
@@ -1240,8 +1342,23 @@ function App() {
                 </Button>
               </div>
             </div>
-            <div className="table-overflow">
+            <div
+              className="table-overflow"
+              role="region"
+              aria-label="Invoice table. Scroll horizontally to see all columns."
+              tabIndex={0}
+            >
               <table className="transactions-table">
+                <colgroup>
+                  <col className="customer-column" />
+                  <col className="plan-column" />
+                  <col className="issue-date-column" />
+                  <col className="due-date-column" />
+                  <col className="invoice-id-column" />
+                  <col className="amount-column" />
+                  <col className="status-column" />
+                  <col className="actions-column" />
+                </colgroup>
                 <thead>
                   <tr>
                     <SortableHeader label="Customer" sortKey="customer" sort={invoiceSort} onSort={toggleInvoiceSort} />

@@ -614,14 +614,31 @@ button.dialog-action-button {
 .table-overflow {
   width: 100%;
   overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.table-overflow::-webkit-scrollbar {
+  display: none;
 }
 
 .transactions-table {
   width: 100%;
+  min-width: 1000px;
   border-collapse: collapse;
+  table-layout: fixed;
   text-align: left;
   white-space: nowrap;
 }
+
+.transactions-table .customer-column { width: 23%; }
+.transactions-table .plan-column { width: 13%; }
+.transactions-table .issue-date-column { width: 9%; }
+.transactions-table .due-date-column { width: 9%; }
+.transactions-table .invoice-id-column { width: 12.5%; }
+.transactions-table .amount-column { width: 8%; }
+.transactions-table .status-column { width: 17%; }
+.transactions-table .actions-column { width: 9%; }
 
 .transactions-table th {
   height: 30px;
@@ -709,9 +726,13 @@ button.dialog-action-button {
 }
 
 .customer-select strong {
+  min-width: 0;
+  overflow: hidden;
   color: #343849;
   font-size: 9px;
   font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .customer-initials {
@@ -753,7 +774,9 @@ button.dialog-action-button {
 .plan-cell,
 .date-cell,
 .id-cell {
+  overflow: hidden;
   color: #707687 !important;
+  text-overflow: ellipsis;
 }
 
 .amount-cell {
@@ -1577,10 +1600,6 @@ button.dialog-action-button {
   .transactions-heading {
     padding-right: 11px;
     padding-left: 11px;
-  }
-
-  .transactions-table {
-    min-width: 720px;
   }
 
   .workspace-footer {
