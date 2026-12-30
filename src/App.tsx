@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   Bell,
   CalendarDays,
@@ -8,6 +9,7 @@ import {
   Download,
   Ellipsis,
   LoaderCircle,
+  Plus,
   RotateCcw,
   Search,
   Sparkles,
@@ -126,6 +128,46 @@ const invoices: Invoice[] = [
 const INVOICE_STATUS_STORAGE_KEY = 'pulseflow.invoice-statuses.v1'
 const INVOICE_NOTES_STORAGE_KEY = 'pulseflow.invoice-notes.v1'
 const INVOICE_COMMENTS_STORAGE_KEY = 'pulseflow.invoice-comments.v1'
+const CREATED_INVOICES_STORAGE_KEY = 'pulseflow.created-invoices.v1'
+
+function isCreatedInvoice(value: unknown): value is Invoice {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  const invoice = value as Record<string, unknown>
+  return typeof invoice.customer === 'string' &&
+    typeof invoice.email === 'string' &&
+    typeof invoice.initials === 'string' &&
+    typeof invoice.plan === 'string' &&
+    typeof invoice.date === 'string' &&
+    !Number.isNaN(Date.parse(`${invoice.date}T12:00:00`)) &&
+    typeof invoice.id === 'string' &&
+    invoice.id.startsWith('INV-') &&
+    typeof invoice.amount === 'number' &&
+    Number.isFinite(invoice.amount) &&
+    invoice.amount > 0 &&
+    invoice.status === 'Pending invoice' &&
+    typeof invoice.color === 'string'
+}
+
+function loadCreatedInvoices(): Invoice[] {
+  try {
+    const savedInvoices = window.localStorage.getItem(CREATED_INVOICES_STORAGE_KEY)
+    if (savedInvoices === null) return []
+    const parsed: unknown = JSON.parse(savedInvoices)
+    if (!Array.isArray(parsed) || !parsed.every(isCreatedInvoice)) {
+      throw new Error('Stored created invoice data is invalid.')
+    }
+    return parsed
+  } catch (error) {
+    toast.error(error instanceof Error
+      ? `Could not restore created invoices. ${error.message}`
+      : 'Could not restore created invoices.')
+    return []
+  }
+}
+
+function persistCreatedInvoices(createdInvoices: Invoice[]) {
+  window.localStorage.setItem(CREATED_INVOICES_STORAGE_KEY, JSON.stringify(createdInvoices))
+}
 
 function isInvoiceStatus(value: unknown): value is InvoiceStatus {
   return value === 'Paid' || value === 'Pending invoice' || value === 'Refunded'
@@ -152,14 +194,18 @@ function isInvoiceStatusMap(value: unknown): value is Record<string, PersistedIn
 }
 
 function loadInvoices() {
+  const createdInvoices = loadCreatedInvoices()
+  const records = [...invoices, ...createdInvoices].sort((left, right) =>
+    right.date.localeCompare(left.date) || right.id.localeCompare(left.id),
+  )
   try {
     const savedStatuses = window.localStorage.getItem(INVOICE_STATUS_STORAGE_KEY)
-    if (savedStatuses === null) return invoices
+    if (savedStatuses === null) return records
 
     const parsed: unknown = JSON.parse(savedStatuses)
     if (!isInvoiceStatusMap(parsed)) throw new Error('Stored invoice status data is invalid.')
 
-    return invoices.map((invoice): Invoice => {
+    return records.map((invoice): Invoice => {
       const savedStatus = parsed[invoice.id]
       if (!savedStatus) return invoice
       const status = isInvoiceStatus(savedStatus) ? savedStatus : savedStatus.status
@@ -197,7 +243,7 @@ function loadInvoices() {
     toast.error(error instanceof Error
       ? `Could not restore saved invoice statuses. ${error.message}`
       : 'Could not restore saved invoice statuses.')
-    return invoices
+    return records
   }
 }
 
@@ -412,6 +458,15 @@ function App() {
   const [searchInput, setSearchInput] = useState(filters.search)
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(invoices[0]?.id ?? null)
   const [invoiceData, setInvoiceData] = useState<Invoice[]>(loadInvoices)
+  const [createDialogOpen, setCreateDialogOpen] = useState(false)
+  const [createCustomer, setCreateCustomer] = useState('')
+  const [createEmail, setCreateEmail] = useState('')
+  const [createPlan, setCreatePlan] = useState('')
+  const [createAmount, setCreateAmount] = useState('')
+  const [createDate, setCreateDate] = useState(() => {
+    const today = new Date()
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  })
   const [invoiceComments, setInvoiceComments] = useState<Record<string, InvoiceComment[]>>(loadInvoiceComments)
   const [invoiceCommentDrafts, setInvoiceCommentDrafts] = useState<Record<string, string>>({})
   const [savingInvoiceId, setSavingInvoiceId] = useState<string | null>(null)
@@ -587,6 +642,67 @@ function App() {
     setSelectedInvoiceId(filteredInvoices[(nextPage - 1) * INVOICES_PER_PAGE]?.id ?? null)
   }
 
+  const resetCreateForm = () => {
+    setCreateCustomer('')
+    setCreateEmail('')
+    setCreatePlan('')
+    setCreateAmount('')
+    const today = new Date()
+    setCreateDate(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`)
+  }
+
+  const createInvoice = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const amount = Number(createAmount)
+    if (!createCustomer.trim() || !createEmail.trim() || !createPlan.trim() || !createDate || !Number.isFinite(amount) || amount <= 0) {
+      toast.error('Complete all fields with a valid amount.')
+      return
+    }
+
+    const highestSequence = invoiceData.reduce((highest, invoice) => {
+      const match = invoice.id.match(/^INV-\d{4}-(\d+)$/)
+      return match ? Math.max(highest, Number(match[1])) : highest
+    }, 0)
+    const year = Number(createDate.slice(0, 4))
+    const id = `INV-${year}-${String(highestSequence + 1).padStart(3, '0')}`
+    const words = createCustomer.trim().split(/\s+/)
+    const initials = words.length > 1
+      ? `${words[0][0]}${words[words.length - 1][0]}`
+      : words[0].slice(0, 2)
+    const invoice: Invoice = {
+      customer: createCustomer.trim(),
+      email: createEmail.trim(),
+      initials: initials.toUpperCase(),
+      plan: createPlan.trim(),
+      date: createDate,
+      id,
+      amount,
+      status: 'Pending invoice',
+      color: 'violet',
+    }
+
+    const createdInvoices = [...loadCreatedInvoices(), invoice]
+    const nextInvoices = [...invoiceData, invoice].sort((left, right) =>
+      right.date.localeCompare(left.date) || right.id.localeCompare(left.id),
+    )
+    try {
+      persistCreatedInvoices(createdInvoices)
+      persistInvoiceStatuses(nextInvoices)
+      setInvoiceData(nextInvoices)
+      setCreateDialogOpen(false)
+      resetCreateForm()
+      setSearchInput('')
+      updateFilters({ search: '', statuses: [], dateRange: 'all' })
+      setCurrentPage(1)
+      setSelectedInvoiceId(invoice.id)
+      toast.success(`Invoice ${invoice.id} created.`)
+    } catch (error) {
+      toast.error(error instanceof Error
+        ? `Could not create the invoice. ${error.message}`
+        : 'Could not create the invoice.')
+    }
+  }
+
   return (
     <div className="dashboard-shell">
       <header className="workspace-header">
@@ -693,7 +809,12 @@ function App() {
           <section className="workspace-card transactions-card">
             <div className="transactions-heading">
               <div><h2>Recent transactions <span className="count-badge">{filteredInvoices.length}</span></h2><p>Keep track of your latest invoices and payments.</p></div>
-              <button type="button" className="view-all-button">View all <span>→</span></button>
+              <div className="transactions-heading-actions">
+                <Button type="button" size="sm" className="create-invoice-button" onClick={() => setCreateDialogOpen(true)}>
+                  <Plus /> Create invoice
+                </Button>
+                <button type="button" className="view-all-button">View all <span>→</span></button>
+              </div>
             </div>
             <div className="table-overflow">
               <table className="transactions-table">
@@ -871,7 +992,7 @@ function App() {
             )}
             <div><button type="button" className="reminder-button"><Bell size={14} /> Send reminder</button><button type="button" className="download-button"><Download size={14} /> Download PDF</button></div>
           </div>
-          <DialogContent>
+          <DialogContent className="invoice-status-dialog">
             <DialogHeader>
               <DialogTitle>{pendingStatusConfirmation === 'Paid' ? 'Confirm payment' : 'Confirm refund'}</DialogTitle>
               <DialogDescription>
@@ -881,10 +1002,10 @@ function App() {
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
-              <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+              <DialogClose render={<Button variant="outline" className="dialog-action-button" />}>Cancel</DialogClose>
               <Button
                 variant={pendingStatusConfirmation === 'Refunded' ? 'destructive' : 'default'}
-                className={pendingStatusConfirmation === 'Paid' ? 'confirm-paid-button' : 'confirm-refund-button'}
+                className={`dialog-action-button ${pendingStatusConfirmation === 'Paid' ? 'confirm-paid-button' : 'confirm-refund-button'}`}
                 disabled={savingInvoiceId !== null}
                 onClick={() => {
                   if (!pendingStatusConfirmation) return
@@ -900,6 +1021,42 @@ function App() {
           </> : <div className="detail-empty">{filteredInvoices.length ? 'Select an invoice to view its details.' : 'No invoice matches the current filters.'}</div>}
         </aside>
       </div>
+      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <DialogContent className="create-invoice-dialog">
+          <DialogHeader>
+            <DialogTitle>Create invoice</DialogTitle>
+            <DialogDescription>Add an invoice without processing a payment or generating a PDF.</DialogDescription>
+          </DialogHeader>
+          <form className="create-invoice-form" onSubmit={createInvoice}>
+            <label>
+              <span>Customer/company</span>
+              <input required value={createCustomer} onChange={(event) => setCreateCustomer(event.target.value)} placeholder="Acme Studio" />
+            </label>
+            <label>
+              <span>Billing email</span>
+              <input required type="email" value={createEmail} onChange={(event) => setCreateEmail(event.target.value)} placeholder="billing@acme.com" />
+            </label>
+            <label>
+              <span>Plan/order</span>
+              <input required value={createPlan} onChange={(event) => setCreatePlan(event.target.value)} placeholder="Annual platform plan" />
+            </label>
+            <div className="create-invoice-form-row">
+              <label>
+                <span>Amount</span>
+                <input required type="number" min="0.01" step="0.01" value={createAmount} onChange={(event) => setCreateAmount(event.target.value)} placeholder="0.00" />
+              </label>
+              <label>
+                <span>Issue date</span>
+                <input required type="date" value={createDate} onChange={(event) => setCreateDate(event.target.value)} />
+              </label>
+            </div>
+            <DialogFooter>
+              <DialogClose render={<Button variant="outline" className="dialog-action-button" />}>Cancel</DialogClose>
+              <Button type="submit" className="create-invoice-button dialog-action-button">Create invoice</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       <footer className="workspace-footer"><span>PulseFlow · Invoice operations</span><span>All data shown is sample data</span></footer>
       <Toaster position="bottom-right" />
     </div>
