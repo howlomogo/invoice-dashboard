@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   Bell,
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
@@ -42,8 +45,10 @@ import {
 import { Toaster } from '@/components/ui/sonner'
 import './App.css'
 
-type StatusKey = 'paid' | 'pending' | 'refunded'
+type StatusKey = 'paid' | 'pending' | 'refunded' | 'overdue'
 type DateRange = '7d' | '30d' | '90d' | 'all'
+type InvoiceSortKey = 'customer' | 'plan' | 'date' | 'dueDate' | 'id' | 'amount' | 'status'
+type InvoiceSort = { key: InvoiceSortKey; direction: 'asc' | 'desc' }
 type Filters = {
   search: string
   statuses: StatusKey[]
@@ -73,6 +78,7 @@ const statusOptions: { key: StatusKey; label: string; status: InvoiceStatus | nu
   { key: 'paid', label: 'Paid', status: 'Paid', dot: 'paid-dot' },
   { key: 'pending', label: 'Pending invoice', status: 'Pending invoice', dot: 'pending-dot' },
   { key: 'refunded', label: 'Refunded', status: 'Refunded', dot: 'refunded-dot' },
+  { key: 'overdue', label: 'Overdue', status: null, dot: 'overdue-dot' },
 ]
 
 const dateRanges: { value: DateRange; label: string }[] = [
@@ -98,7 +104,8 @@ const paymentTermsOptions: { days: PaymentTermsDays; label: string }[] = [
   { days: 14, label: 'Net 14 days' },
   { days: 30, label: 'Net 30 days' },
 ]
-const INVOICES_PER_PAGE = 10
+const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
+type PageSize = (typeof PAGE_SIZE_OPTIONS)[number]
 
 function dateDaysAgo(days: number) {
   const date = new Date()
@@ -562,6 +569,11 @@ function getDueDateIso(value: string, paymentTermsDays: PaymentTermsDays) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
+function isOverdueInvoice(invoice: Invoice) {
+  return invoice.status === 'Pending invoice' &&
+    getDueDateIso(invoice.date, invoice.paymentTermsDays ?? 14) < dateDaysAgo(0)
+}
+
 function downloadInvoicesCsv(invoicesToExport: Invoice[]) {
   if (!invoicesToExport.length) {
     toast.error('There are no invoices matching the current filters to export.')
@@ -736,6 +748,8 @@ function App() {
   const [savingInvoiceStatus, setSavingInvoiceStatus] = useState<'Paid' | 'Refunded' | null>(null)
   const [pendingStatusConfirmation, setPendingStatusConfirmation] = useState<'Paid' | 'Refunded' | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState<PageSize>(10)
+  const [invoiceSort, setInvoiceSort] = useState<InvoiceSort>({ key: 'date', direction: 'desc' })
 
   const updateFilters = useCallback((updates: Partial<Filters>, replace = false) => {
     const next = { ...filters, ...updates }
@@ -770,21 +784,62 @@ function App() {
       const invoiceDate = parseInvoiceDate(invoice.date)
       const matchesDate = !rangeStart || invoiceDate >= rangeStart
       const matchesStatus = !filters.statuses.length || filters.statuses.some((key) =>
-        statusOptions.find((option) => option.key === key)?.status === invoice.status,
+        key === 'overdue'
+          ? isOverdueInvoice(invoice)
+          : statusOptions.find((option) => option.key === key)?.status === invoice.status,
       )
       const matchesSearch = !query ||
         [invoice.customer, invoice.email, invoice.plan, invoice.id].some((value) => value.toLowerCase().includes(query))
       return matchesDate && matchesStatus && matchesSearch
     })
   }, [filters, invoiceData])
-  const totalPages = Math.ceil(filteredInvoices.length / INVOICES_PER_PAGE)
+  const sortedInvoices = useMemo(() => {
+    const compareInvoices = (left: Invoice, right: Invoice) => {
+      let comparison = 0
+      switch (invoiceSort.key) {
+        case 'customer':
+          comparison = left.customer.localeCompare(right.customer, undefined, { sensitivity: 'base' })
+          break
+        case 'plan':
+          comparison = left.plan.localeCompare(right.plan, undefined, { sensitivity: 'base' })
+          break
+        case 'date':
+          comparison = left.date.localeCompare(right.date)
+          break
+        case 'dueDate':
+          comparison = getDueDateIso(left.date, left.paymentTermsDays ?? 14)
+            .localeCompare(getDueDateIso(right.date, right.paymentTermsDays ?? 14))
+          break
+        case 'id':
+          comparison = left.id.localeCompare(right.id, undefined, { numeric: true })
+          break
+        case 'amount':
+          comparison = left.amount - right.amount
+          break
+        case 'status': {
+          const leftStatus = isOverdueInvoice(left) ? 'Overdue' : left.status
+          const rightStatus = isOverdueInvoice(right) ? 'Overdue' : right.status
+          comparison = leftStatus.localeCompare(rightStatus)
+          break
+        }
+      }
+
+      if (comparison === 0) {
+        return right.date.localeCompare(left.date) || right.id.localeCompare(left.id)
+      }
+      return invoiceSort.direction === 'asc' ? comparison : -comparison
+    }
+
+    return [...filteredInvoices].sort(compareInvoices)
+  }, [filteredInvoices, invoiceSort])
+  const totalPages = Math.ceil(filteredInvoices.length / pageSize)
   const displayedPage = totalPages ? Math.min(currentPage, totalPages) : 1
-  const pageInvoices = filteredInvoices.slice(
-    (displayedPage - 1) * INVOICES_PER_PAGE,
-    displayedPage * INVOICES_PER_PAGE,
+  const pageInvoices = sortedInvoices.slice(
+    (displayedPage - 1) * pageSize,
+    displayedPage * pageSize,
   )
-  const firstInvoiceNumber = filteredInvoices.length ? (displayedPage - 1) * INVOICES_PER_PAGE + 1 : 0
-  const lastInvoiceNumber = Math.min(displayedPage * INVOICES_PER_PAGE, filteredInvoices.length)
+  const firstInvoiceNumber = filteredInvoices.length ? (displayedPage - 1) * pageSize + 1 : 0
+  const lastInvoiceNumber = Math.min(displayedPage * pageSize, filteredInvoices.length)
 
   const paidRevenue = filteredInvoices
     .filter((invoice) => invoice.status === 'Paid')
@@ -802,6 +857,21 @@ function App() {
       ? filters.statuses.filter((status) => status !== key)
       : [...filters.statuses, key]
     updateFilters({ statuses })
+  }
+
+  const toggleInvoiceSort = (key: InvoiceSortKey) => {
+    setInvoiceSort((current) => ({
+      key,
+      direction: current.key === key && current.direction === 'asc' ? 'desc' : 'asc',
+    }))
+    setCurrentPage(1)
+  }
+
+  const changePageSize = (value: string) => {
+    const nextPageSize = PAGE_SIZE_OPTIONS.find((size) => size === Number(value))
+    if (nextPageSize === undefined) return
+    setPageSize(nextPageSize)
+    setCurrentPage(1)
   }
 
   const resetFilters = () => {
@@ -902,7 +972,7 @@ function App() {
   const goToPage = (page: number) => {
     const nextPage = Math.min(Math.max(page, 1), Math.max(totalPages, 1))
     setCurrentPage(nextPage)
-    setSelectedInvoiceId(filteredInvoices[(nextPage - 1) * INVOICES_PER_PAGE]?.id ?? null)
+    setSelectedInvoiceId(sortedInvoices[(nextPage - 1) * pageSize]?.id ?? null)
   }
 
   const resetCreateForm = () => {
@@ -1136,12 +1206,22 @@ function App() {
                 <Button type="button" size="sm" className="create-invoice-button" onClick={() => setCreateDialogOpen(true)}>
                   <Plus /> Create invoice
                 </Button>
-                <button type="button" className="view-all-button">View all <span>→</span></button>
               </div>
             </div>
             <div className="table-overflow">
               <table className="transactions-table">
-                <thead><tr><th>Customer</th><th>Plan / order</th><th>Date</th><th>Invoice ID</th><th className="align-right">Amount</th><th>Status</th><th><span className="visually-hidden">Actions</span></th></tr></thead>
+                <thead>
+                  <tr>
+                    <SortableHeader label="Customer" sortKey="customer" sort={invoiceSort} onSort={toggleInvoiceSort} />
+                    <SortableHeader label="Plan / order" sortKey="plan" sort={invoiceSort} onSort={toggleInvoiceSort} />
+                    <SortableHeader label="Issue date" sortKey="date" sort={invoiceSort} onSort={toggleInvoiceSort} />
+                    <SortableHeader label="Due date" sortKey="dueDate" sort={invoiceSort} onSort={toggleInvoiceSort} />
+                    <SortableHeader label="Invoice ID" sortKey="id" sort={invoiceSort} onSort={toggleInvoiceSort} />
+                    <SortableHeader label="Amount" sortKey="amount" sort={invoiceSort} onSort={toggleInvoiceSort} className="align-right" />
+                    <SortableHeader label="Status" sortKey="status" sort={invoiceSort} onSort={toggleInvoiceSort} />
+                    <th><span className="visually-hidden">Actions</span></th>
+                  </tr>
+                </thead>
                 <tbody>
                   {filteredInvoices.length ? pageInvoices.map((invoice) => (
                     <tr
@@ -1167,31 +1247,45 @@ function App() {
                       </td>
                       <td className="plan-cell">{invoice.plan}</td>
                       <td className="date-cell">{formatInvoiceDate(invoice.date)}</td>
+                      <td className="date-cell">{getDueDate(invoice.date, invoice.paymentTermsDays)}</td>
                       <td className="id-cell">#{invoice.id}</td>
                       <td className="amount-cell">{formatCurrency(invoice.amount)}</td>
-                      <td><StatusBadge status={invoice.status} /></td>
+                      <td>
+                        <div className="status-badges">
+                          <StatusBadge status={invoice.status} />
+                          {isOverdueInvoice(invoice) && <StatusBadge status="Overdue" />}
+                        </div>
+                      </td>
                       <td><button type="button" className="row-action" aria-label={`More actions for ${invoice.id}`}><Ellipsis size={17} /></button></td>
                     </tr>
-                  )) : <tr><td className="empty-table" colSpan={7}>No invoices match these filters. <button type="button" onClick={resetFilters}>Clear filters</button></td></tr>}
+                  )) : <tr><td className="empty-table" colSpan={8}>No invoices match these filters. <button type="button" onClick={resetFilters}>Clear filters</button></td></tr>}
                 </tbody>
               </table>
             </div>
             <div className="table-pagination">
               <span>Showing <strong>{firstInvoiceNumber}–{lastInvoiceNumber}</strong> of <strong>{filteredInvoices.length}</strong> invoices</span>
-              <div>
-                <button
-                  type="button"
-                  aria-label="Previous page"
-                  onClick={() => goToPage(displayedPage - 1)}
-                  disabled={displayedPage <= 1}
-                >‹</button>
-                <span>{totalPages ? `${displayedPage} of ${totalPages}` : '0 of 0'}</span>
-                <button
-                  type="button"
-                  aria-label="Next page"
-                  onClick={() => goToPage(displayedPage + 1)}
-                  disabled={!totalPages || displayedPage >= totalPages}
-                >›</button>
+              <div className="pagination-controls">
+                <label className="page-size-control">
+                  <span>Rows</span>
+                  <select aria-label="Rows per page" value={pageSize} onChange={(event) => changePageSize(event.target.value)}>
+                    {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
+                  </select>
+                </label>
+                <div className="pagination-buttons">
+                  <button
+                    type="button"
+                    aria-label="Previous page"
+                    onClick={() => goToPage(displayedPage - 1)}
+                    disabled={displayedPage <= 1}
+                  >‹</button>
+                  <span>{totalPages ? `${displayedPage} of ${totalPages}` : '0 of 0'}</span>
+                  <button
+                    type="button"
+                    aria-label="Next page"
+                    onClick={() => goToPage(displayedPage + 1)}
+                    disabled={!totalPages || displayedPage >= totalPages}
+                  >›</button>
+                </div>
               </div>
             </div>
           </section>
@@ -1213,6 +1307,7 @@ function App() {
               <span className="detail-label">Status</span>
               <div className="status-summary">
                 <StatusBadge status={detailInvoice.status} />
+                {isOverdueInvoice(detailInvoice) && <StatusBadge status="Overdue" />}
                 {detailInvoice.status === 'Paid' && detailInvoice.paidBy && detailInvoice.paidAt && (
                   <div className="status-activity">
                     <div>
@@ -1476,8 +1571,50 @@ function MetricCard({ title, value, note, warning, neutral }: { title: string; v
   )
 }
 
+function SortableHeader({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  className,
+}: {
+  label: string
+  sortKey: InvoiceSortKey
+  sort: InvoiceSort
+  onSort: (key: InvoiceSortKey) => void
+  className?: string
+}) {
+  const active = sort.key === sortKey
+  return (
+    <th
+      className={className}
+      aria-sort={active ? sort.direction === 'asc' ? 'ascending' : 'descending' : undefined}
+    >
+      <button
+        type="button"
+        className="sort-header"
+        aria-label={`Sort by ${label}${active ? `, currently ${sort.direction}` : ''}`}
+        onClick={() => onSort(sortKey)}
+      >
+        {label}
+        <span aria-hidden="true">
+          {active
+            ? sort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
+            : <ArrowUpDown size={12} />}
+        </span>
+      </button>
+    </th>
+  )
+}
+
 function StatusBadge({ status }: { status: string }) {
-  const className = status === 'Paid' ? 'paid' : status === 'Refunded' ? 'refunded' : 'pending'
+  const className = status === 'Paid'
+    ? 'paid'
+    : status === 'Refunded'
+      ? 'refunded'
+      : status === 'Overdue'
+        ? 'overdue'
+        : 'pending'
   return <span className={`status-badge ${className}`}><i />{status}</span>
 }
 
