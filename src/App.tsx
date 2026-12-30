@@ -732,21 +732,20 @@ function App() {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(invoices[0]?.id ?? null)
   const [invoiceData, setInvoiceData] = useState<Invoice[]>(loadInvoices)
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
+  const [duplicateSourceInvoiceId, setDuplicateSourceInvoiceId] = useState<string | null>(null)
   const [createCustomer, setCreateCustomer] = useState('')
   const [createEmail, setCreateEmail] = useState('')
   const [createPlan, setCreatePlan] = useState('')
   const [createAmount, setCreateAmount] = useState('')
   const [createPaymentTermsDays, setCreatePaymentTermsDays] = useState<PaymentTermsDays>(14)
   const [editDraft, setEditDraft] = useState<InvoiceEditDraft | null>(null)
-  const [createDate, setCreateDate] = useState(() => {
-    const today = new Date()
-    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-  })
+  const [createDate, setCreateDate] = useState(() => dateDaysAgo(0))
   const [invoiceComments, setInvoiceComments] = useState<Record<string, InvoiceComment[]>>(loadInvoiceComments)
   const [invoiceCommentDrafts, setInvoiceCommentDrafts] = useState<Record<string, string>>({})
   const [savingInvoiceId, setSavingInvoiceId] = useState<string | null>(null)
   const [savingInvoiceStatus, setSavingInvoiceStatus] = useState<'Paid' | 'Refunded' | null>(null)
   const [pendingStatusConfirmation, setPendingStatusConfirmation] = useState<'Paid' | 'Refunded' | null>(null)
+  const [openInvoiceActionId, setOpenInvoiceActionId] = useState<string | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState<PageSize>(10)
   const [invoiceSort, setInvoiceSort] = useState<InvoiceSort>({ key: 'date', direction: 'desc' })
@@ -981,8 +980,18 @@ function App() {
     setCreatePlan('')
     setCreateAmount('')
     setCreatePaymentTermsDays(14)
-    const today = new Date()
-    setCreateDate(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`)
+    setCreateDate(dateDaysAgo(0))
+  }
+
+  const openDuplicateInvoiceDraft = (invoice: Invoice) => {
+    resetCreateForm()
+    setCreateCustomer(invoice.customer)
+    setCreateEmail(invoice.email)
+    setCreatePlan(invoice.plan)
+    setCreateAmount(String(invoice.amount))
+    setCreatePaymentTermsDays(invoice.paymentTermsDays ?? 14)
+    setDuplicateSourceInvoiceId(invoice.id)
+    setCreateDialogOpen(true)
   }
 
   const createInvoice = (event: FormEvent<HTMLFormElement>) => {
@@ -1021,6 +1030,7 @@ function App() {
       persistInvoiceStatuses(nextInvoices)
       setInvoiceData(nextInvoices)
       setCreateDialogOpen(false)
+      setDuplicateSourceInvoiceId(null)
       resetCreateForm()
       setSearchInput('')
       updateFilters({ search: '', statuses: [], dateRange: 'all' })
@@ -1256,7 +1266,113 @@ function App() {
                           {isOverdueInvoice(invoice) && <StatusBadge status="Overdue" />}
                         </div>
                       </td>
-                      <td><button type="button" className="row-action" aria-label={`More actions for ${invoice.id}`}><Ellipsis size={17} /></button></td>
+                      <td>
+                        <div
+                          className="invoice-row-actions"
+                          onClick={(event) => event.stopPropagation()}
+                          onBlur={(event) => {
+                            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                              setOpenInvoiceActionId(null)
+                            }
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Escape') {
+                              setOpenInvoiceActionId(null)
+                              event.currentTarget.querySelector<HTMLButtonElement>('.row-action')?.focus()
+                            }
+                          }}
+                        >
+                          <button
+                            type="button"
+                            className="row-action"
+                            aria-label={`More actions for ${invoice.id}`}
+                            aria-expanded={openInvoiceActionId === invoice.id}
+                            aria-controls={`invoice-row-menu-${invoice.id}`}
+                            onClick={() => setOpenInvoiceActionId((current) => current === invoice.id ? null : invoice.id)}
+                          >
+                            <Ellipsis size={17} />
+                          </button>
+                          {openInvoiceActionId === invoice.id && (
+                            <div
+                              className="invoice-row-menu"
+                              id={`invoice-row-menu-${invoice.id}`}
+                              role="group"
+                              aria-label={`Actions for invoice ${invoice.id}`}
+                            >
+                              <button
+                                type="button"
+                                className="invoice-row-menu-item"
+                                onClick={() => {
+                                  setOpenInvoiceActionId(null)
+                                  setSelectedInvoiceId(invoice.id)
+                                }}
+                              >
+                                View invoice
+                              </button>
+                              <button
+                                type="button"
+                                className="invoice-row-menu-item"
+                                onClick={() => {
+                                  setOpenInvoiceActionId(null)
+                                  openDuplicateInvoiceDraft(invoice)
+                                }}
+                              >
+                                Duplicate as draft
+                              </button>
+                              {invoice.status === 'Pending invoice' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="invoice-row-menu-item"
+                                    onClick={() => {
+                                      setOpenInvoiceActionId(null)
+                                      openInvoiceReminderEmail(invoice)
+                                    }}
+                                  >
+                                    Send reminder
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="invoice-row-menu-item"
+                                    disabled={savingInvoiceId !== null}
+                                    onClick={() => {
+                                      setOpenInvoiceActionId(null)
+                                      setSelectedInvoiceId(invoice.id)
+                                      setPendingStatusConfirmation('Paid')
+                                    }}
+                                  >
+                                    Mark as paid
+                                  </button>
+                                </>
+                              )}
+                              {invoice.status === 'Paid' && (
+                                <button
+                                  type="button"
+                                  className="invoice-row-menu-item"
+                                  disabled={savingInvoiceId !== null}
+                                  onClick={() => {
+                                    setOpenInvoiceActionId(null)
+                                    setSelectedInvoiceId(invoice.id)
+                                    setPendingStatusConfirmation('Refunded')
+                                  }}
+                                >
+                                  Mark as refunded
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="invoice-row-menu-item"
+                                onClick={() => {
+                                  setOpenInvoiceActionId(null)
+                                  downloadInvoicePdf(invoice)
+                                }}
+                              >
+                                Download PDF
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </td>
                     </tr>
                   )) : <tr><td className="empty-table" colSpan={8}>No invoices match these filters. <button type="button" onClick={resetFilters}>Clear filters</button></td></tr>}
                 </tbody>
@@ -1306,8 +1422,10 @@ function App() {
             <div className="detail-section">
               <span className="detail-label">Status</span>
               <div className="status-summary">
-                <StatusBadge status={detailInvoice.status} />
-                {isOverdueInvoice(detailInvoice) && <StatusBadge status="Overdue" />}
+                <div className="status-indicators">
+                  <StatusBadge status={detailInvoice.status} />
+                  {isOverdueInvoice(detailInvoice) && <StatusBadge status="Overdue" />}
+                </div>
                 {detailInvoice.status === 'Paid' && detailInvoice.paidBy && detailInvoice.paidAt && (
                   <div className="status-activity">
                     <div>
@@ -1380,15 +1498,20 @@ function App() {
           >
           <div className="detail-actions">
             {detailInvoice.status === 'Pending invoice' && (
-              <button type="button" className="edit-invoice-button" onClick={() => startEditingInvoice(detailInvoice)}>
-                <Pencil size={14} /> Edit invoice
-              </button>
+              <div className="detail-action-row">
+                <button type="button" className="edit-invoice-button" onClick={() => startEditingInvoice(detailInvoice)}>
+                  <Pencil size={14} /> Edit invoice
+                </button>
+                <button type="button" className="reminder-button" onClick={() => openInvoiceReminderEmail(detailInvoice)}>
+                  <Bell size={14} /> Send reminder
+                </button>
+              </div>
             )}
             {(detailInvoice.status === 'Pending invoice' ||
               (savingInvoiceId === detailInvoice.id && savingInvoiceStatus === 'Paid')) && (
               <button
                 type="button"
-                className="mark-paid-button"
+                className="mark-paid-button status-transition-button"
                 onClick={() => setPendingStatusConfirmation('Paid')}
                 disabled={savingInvoiceId !== null}
                 aria-busy={savingInvoiceId === detailInvoice.id && savingInvoiceStatus === 'Paid'}
@@ -1402,7 +1525,7 @@ function App() {
               (savingInvoiceId === detailInvoice.id && detailInvoice.status === 'Refunded')) && (
               <button
                 type="button"
-                className="mark-refunded-button"
+                className="mark-refunded-button status-transition-button"
                 onClick={() => setPendingStatusConfirmation('Refunded')}
                 disabled={savingInvoiceId !== null}
                 aria-busy={savingInvoiceId === detailInvoice.id && savingInvoiceStatus === 'Refunded'}
@@ -1412,7 +1535,9 @@ function App() {
                   : <><RotateCcw size={15} /> Mark as refunded</>}
               </button>
             )}
-            <div><button type="button" className="reminder-button" onClick={() => openInvoiceReminderEmail(detailInvoice)}><Bell size={14} /> Send reminder</button><button type="button" className="download-button" onClick={() => downloadInvoicePdf(detailInvoice)}><Download size={14} /> Download PDF</button></div>
+            <button type="button" className="download-button" onClick={() => downloadInvoicePdf(detailInvoice)}>
+              <Download size={14} /> Download PDF
+            </button>
           </div>
           <DialogContent className="invoice-status-dialog">
             <DialogHeader>
@@ -1501,11 +1626,24 @@ function App() {
           </> : <div className="detail-empty">{filteredInvoices.length ? 'Select an invoice to view its details.' : 'No invoice matches the current filters.'}</div>}
         </aside>
       </div>
-      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+      <Dialog
+        open={createDialogOpen}
+        onOpenChange={(open) => {
+          setCreateDialogOpen(open)
+          if (!open && duplicateSourceInvoiceId) {
+            setDuplicateSourceInvoiceId(null)
+            resetCreateForm()
+          }
+        }}
+      >
         <DialogContent className="create-invoice-dialog">
           <DialogHeader>
-            <DialogTitle>Create invoice</DialogTitle>
-            <DialogDescription>Add an invoice without processing a payment or generating a PDF.</DialogDescription>
+            <DialogTitle>{duplicateSourceInvoiceId ? 'Duplicate invoice as draft' : 'Create invoice'}</DialogTitle>
+            <DialogDescription>
+              {duplicateSourceInvoiceId
+                ? 'Review the copied details. Saving creates a new pending invoice dated today.'
+                : 'Add an invoice without processing a payment or generating a PDF.'}
+            </DialogDescription>
           </DialogHeader>
           <form className="create-invoice-form" onSubmit={createInvoice}>
             <label>
@@ -1548,7 +1686,9 @@ function App() {
             </label>
             <DialogFooter>
               <DialogClose render={<Button variant="outline" className="dialog-action-button" />}>Cancel</DialogClose>
-              <Button type="submit" className="create-invoice-button dialog-action-button">Create invoice</Button>
+              <Button type="submit" className="create-invoice-button dialog-action-button">
+                {duplicateSourceInvoiceId ? 'Create duplicate' : 'Create invoice'}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>

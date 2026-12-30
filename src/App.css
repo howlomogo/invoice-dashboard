@@ -833,6 +833,58 @@ button.dialog-action-button {
   margin-left: auto;
 }
 
+.invoice-row-actions {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.invoice-row-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  display: grid;
+  min-width: 150px;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid #e5e8ee;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 8px 20px #202b3d1a;
+}
+
+.transactions-table tbody tr:nth-last-child(-n + 4) .invoice-row-menu {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.invoice-row-menu-item {
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #424759;
+  font-size: 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.invoice-row-menu-item:hover:not(:disabled) {
+  background: #f5f4ff;
+  color: #5146b9;
+}
+
+.invoice-row-menu-item:focus-visible {
+  outline: 2px solid #8277e3;
+  outline-offset: -2px;
+}
+
+.invoice-row-menu-item:disabled {
+  color: #a1a6b2;
+  cursor: not-allowed;
+}
+
 .table-pagination {
   display: flex;
   min-height: 39px;
@@ -990,6 +1042,14 @@ button.dialog-action-button {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+.status-indicators {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
 }
 
 .status-activity {
@@ -1277,6 +1337,10 @@ button.dialog-action-button {
   cursor: progress;
 }
 
+.status-transition-button {
+  width: 100%;
+}
+
 .mark-refunded-button {
   border-color: #c65b65;
   color: #fff;
@@ -1302,9 +1366,9 @@ button.dialog-action-button {
   }
 }
 
-.detail-actions > div {
+.detail-action-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
 
@@ -1313,6 +1377,10 @@ button.dialog-action-button {
   min-width: 0;
   padding: 0 5px;
   font-size: 9px;
+}
+
+.download-button {
+  width: 100%;
 }
 
 .workspace-footer {
