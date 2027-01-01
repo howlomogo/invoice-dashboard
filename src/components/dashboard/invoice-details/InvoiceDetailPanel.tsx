@@ -8,8 +8,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import type { Invoice, InvoiceComment, InvoiceStatus, PaymentTermsDays } from '@/invoiceTypes'
-import { InvoiceStatusBadge } from './InvoiceStatusBadge'
+import type { Invoice, InvoiceComment, InvoiceStatus, PaymentTermsDays } from '@/invoices/invoiceTypes'
+import { InvoiceStatusBadge } from '../InvoiceStatusBadge'
 import './InvoiceDetailPanel.css'
 
 type InvoiceDetailPanelProps = {

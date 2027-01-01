@@ -1,4 +1,4 @@
-import type { PaymentTermsDays } from '@/invoiceTypes'
+import type { PaymentTermsDays } from '@/invoices/invoiceTypes'
 
 export const INVOICE_PLAN_OPTIONS = [
   'Annual platform plan',

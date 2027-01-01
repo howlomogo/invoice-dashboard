@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { DateRange } from '@/invoiceDashboardMetrics'
-import type { Invoice } from '@/invoiceTypes'
+import type { DateRange } from '@/invoices/invoiceDashboardMetrics'
+import type { Invoice } from '@/invoices/invoiceTypes'
 
-export type { DateRange } from '@/invoiceDashboardMetrics'
+export type { DateRange } from '@/invoices/invoiceDashboardMetrics'
 
 export type StatusKey = 'paid' | 'pending' | 'refunded' | 'due-soon' | 'overdue'
 export type Filters = {

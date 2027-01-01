@@ -1,5 +1,5 @@
 import type { Faker } from '@faker-js/faker'
-import type { Invoice, InvoiceStatus, PaymentTermsDays } from '../invoiceTypes'
+import type { Invoice, InvoiceStatus, PaymentTermsDays } from '../invoices/invoiceTypes'
 
 const INVOICE_COUNT = 250
 const FIRST_INVOICE_NUMBER = 1

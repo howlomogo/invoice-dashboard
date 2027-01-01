@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { toast } from 'sonner'
-import type { Invoice, InvoiceStatus } from '@/invoiceTypes'
+import type { Invoice, InvoiceStatus } from '@/invoices/invoiceTypes'
 import { persistInvoiceStatuses } from '@/data/invoiceStorage'
 
 type StatusTransition = Extract<InvoiceStatus, 'Paid' | 'Refunded'>

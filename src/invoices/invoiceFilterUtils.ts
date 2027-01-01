@@ -1,8 +1,8 @@
 import type { Invoice } from './invoiceTypes'
 import { getDueDateIso, isDueSoonInvoice, isOverdueInvoice, parseInvoiceDate } from './invoiceDateUtils'
 import { getRangeStart } from './invoiceDashboardMetrics'
-import type { Filters } from './hooks/useInvoiceFilterState'
-import type { InvoiceSort } from './components/dashboard/invoiceTableConstants'
+import type { Filters } from '../hooks/useInvoiceFilterState'
+import type { InvoiceSort } from '../components/dashboard/invoice-table/invoiceTableConstants'
 
 export function filterInvoices(invoiceData: Invoice[], filters: Filters) {
   const rangeStart = getRangeStart(filters.dateRange)

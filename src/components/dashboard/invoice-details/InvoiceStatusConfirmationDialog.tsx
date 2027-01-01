@@ -1,4 +1,4 @@
-import type { Invoice, InvoiceStatus } from '@/invoiceTypes'
+import type { Invoice, InvoiceStatus } from '@/invoices/invoiceTypes'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,

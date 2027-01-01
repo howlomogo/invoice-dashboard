@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import type { Invoice } from '@/invoiceTypes'
+import type { Invoice } from '@/invoices/invoiceTypes'
 
 export function useInvoiceSelection() {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
-import type { Invoice } from '@/invoiceTypes'
-import { getInvoiceDashboardMetrics } from '@/invoiceDashboardMetrics'
-import { filterInvoices, sortInvoices } from '@/invoiceFilterUtils'
+import type { Invoice } from '@/invoices/invoiceTypes'
+import { getInvoiceDashboardMetrics } from '@/invoices/invoiceDashboardMetrics'
+import { filterInvoices, sortInvoices } from '@/invoices/invoiceFilterUtils'
 import { useInvoiceFilterState } from './useInvoiceFilterState'
 import type { Filters, StatusKey } from './useInvoiceFilterState'
 import { useInvoicePagination } from './useInvoicePagination'
@@ -12,7 +12,7 @@ import type {
   InvoicePageSize,
   InvoiceSort,
   InvoiceSortKey,
-} from '@/components/dashboard/invoiceTableConstants'
+} from '@/components/dashboard/invoice-table/invoiceTableConstants'
 
 type UseInvoiceFiltersResult = {
   filters: Filters

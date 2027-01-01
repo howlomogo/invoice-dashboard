@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import type { FormEvent, SetStateAction, Dispatch } from 'react'
 import { toast } from 'sonner'
-import type { Invoice, PaymentTermsDays } from '../invoiceTypes'
-import { getInvoiceInitials } from '../invoiceUtils'
+import type { Invoice, PaymentTermsDays } from '../invoices/invoiceTypes'
+import { getInvoiceInitials } from '../invoices/invoiceUtils'
 import {
   isValidInvoiceDate,
   loadInvoiceEdits,

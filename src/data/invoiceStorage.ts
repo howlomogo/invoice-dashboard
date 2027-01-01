@@ -1,5 +1,5 @@
-import type { Invoice, InvoiceComment, InvoiceStatus, PaymentTermsDays } from '../invoiceTypes'
-import { parseInvoiceDate } from '../invoiceDateUtils'
+import type { Invoice, InvoiceComment, InvoiceStatus, PaymentTermsDays } from '../invoices/invoiceTypes'
+import { parseInvoiceDate } from '../invoices/invoiceDateUtils'
 
 type PersistedInvoiceStatus = InvoiceStatus | {
   status: InvoiceStatus

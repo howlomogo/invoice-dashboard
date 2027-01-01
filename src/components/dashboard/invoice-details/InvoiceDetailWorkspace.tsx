@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import type { InvoiceStatus } from '@/invoiceTypes'
+import type { InvoiceStatus } from '@/invoices/invoiceTypes'
 import type { useInvoiceEditing } from '@/hooks/useInvoiceEditing'
 import { InvoiceDetailPanel } from './InvoiceDetailPanel'
 import { InvoiceStatusConfirmationDialog } from './InvoiceStatusConfirmationDialog'

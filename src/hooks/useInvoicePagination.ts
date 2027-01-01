@@ -1,9 +1,9 @@
 import { useCallback, useState } from 'react'
-import type { Invoice } from '@/invoiceTypes'
+import type { Invoice } from '@/invoices/invoiceTypes'
 import {
   INVOICE_PAGE_SIZE_OPTIONS,
   type InvoicePageSize,
-} from '@/components/dashboard/invoiceTableConstants'
+} from '@/components/dashboard/invoice-table/invoiceTableConstants'
 
 export function useInvoicePagination() {
   const [currentPage, setCurrentPage] = useState(1)

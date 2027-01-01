@@ -1,5 +1,5 @@
-import type { useInvoiceCreation } from '../../hooks/useInvoiceCreation'
-import type { useInvoiceEditing } from '../../hooks/useInvoiceEditing'
+import type { useInvoiceCreation } from '@/hooks/useInvoiceCreation'
+import type { useInvoiceEditing } from '@/hooks/useInvoiceEditing'
 import { InvoiceFormFields } from './InvoiceFormFields'
 import { Button } from '@/components/ui/button'
 import {

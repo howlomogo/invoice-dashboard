@@ -1,6 +1,6 @@
 import type { Invoice, PaymentTermsDays } from './invoiceTypes'
 import { dateDaysAgo, getDueDateIso } from './invoiceDateUtils'
-import { PAYMENT_TERMS_OPTIONS } from './components/dashboard/invoiceFormOptions'
+import { PAYMENT_TERMS_OPTIONS } from './invoiceFormOptions'
 
 type ExportErrorHandler = (message: string) => void
 

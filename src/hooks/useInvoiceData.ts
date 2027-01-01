@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Invoice } from '../invoiceTypes'
+import type { Invoice } from '../invoices/invoiceTypes'
 import { loadInvoices } from '../data/invoiceStorage'
 import type { StorageErrorHandler } from '../data/invoiceStorage'
 

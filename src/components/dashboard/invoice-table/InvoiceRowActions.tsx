@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Ellipsis } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import type { Invoice } from '@/invoiceTypes'
+import type { Invoice } from '@/invoices/invoiceTypes'
 import './InvoiceRowActions.css'
 
 type InvoiceRowActionsProps = {

@@ -1,4 +1,4 @@
-import type { InvoiceStatus } from '@/invoiceTypes'
+import type { InvoiceStatus } from '@/invoices/invoiceTypes'
 import './InvoiceStatusBadge.css'
 
 export function InvoiceStatusBadge({ status }: { status: InvoiceStatus | 'Due soon' | 'Overdue' }) {

@@ -1,5 +1,5 @@
-import type { PaymentTermsDays } from '@/invoiceTypes'
-import { INVOICE_PLAN_OPTIONS, PAYMENT_TERMS_OPTIONS } from './invoiceFormOptions'
+import type { PaymentTermsDays } from '@/invoices/invoiceTypes'
+import { INVOICE_PLAN_OPTIONS, PAYMENT_TERMS_OPTIONS } from '@/invoices/invoiceFormOptions'
 
 export type InvoiceFormValues = {
   customer: string

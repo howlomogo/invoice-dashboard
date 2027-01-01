@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
-import type { InvoiceComment } from '@/invoiceTypes'
+import type { InvoiceComment } from '@/invoices/invoiceTypes'
 import { loadInvoiceComments, persistInvoiceComments } from '@/data/invoiceStorage'
 
 export function useInvoiceComments(invoiceId: string | null, currentUser: string) {
