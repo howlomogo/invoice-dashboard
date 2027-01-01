@@ -1,115 +1,85 @@
-import { useRef, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import { useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Plus } from 'lucide-react'
 import type { Invoice } from '@/invoiceTypes'
 import { Button } from '@/components/ui/button'
 import { InvoicePagination } from './InvoicePagination'
 import { InvoiceRowActions } from './InvoiceRowActions'
 import { InvoiceStatusBadge } from './InvoiceStatusBadge'
+import { useHorizontalTableScroll } from '@/hooks/useHorizontalTableScroll'
 import type { InvoicePageSize, InvoiceSort, InvoiceSortKey } from './invoiceTableConstants'
 import './InvoiceTable.css'
 
 export type { InvoiceSort, InvoiceSortKey } from './invoiceTableConstants'
 
 type InvoiceTableProps = {
-  invoices: Invoice[]
-  pageInvoices: Invoice[]
-  detailInvoiceId: string | null
-  invoiceSort: InvoiceSort
-  onSort: (key: InvoiceSortKey) => void
-  onSelectInvoice: (invoiceId: string) => void
-  onCreateInvoice: () => void
-  onDuplicateInvoice: (invoice: Invoice) => void
-  onSendReminder: (invoice: Invoice) => void
-  onDownloadPdf: (invoice: Invoice) => void
-  onChangeStatus: (invoice: Invoice, status: 'Paid' | 'Refunded') => void
-  onResetFilters: () => void
+  data: {
+    invoices: Invoice[]
+    pageInvoices: Invoice[]
+    detailInvoiceId: string | null
+  }
+  sorting: {
+    invoiceSort: InvoiceSort
+    onSort: (key: InvoiceSortKey) => void
+  }
+  actions: {
+    onSelectInvoice: (invoiceId: string) => void
+    onCreateInvoice: () => void
+    onDuplicateInvoice: (invoice: Invoice) => void
+    onSendReminder: (invoice: Invoice) => void
+    onDownloadPdf: (invoice: Invoice) => void
+    onChangeStatus: (invoice: Invoice, status: 'Paid' | 'Refunded') => void
+    onResetFilters: () => void
+  }
   savingInvoiceId: string | null
-  firstInvoiceNumber: number
-  lastInvoiceNumber: number
-  pageSize: InvoicePageSize
-  onChangePageSize: (value: string) => void
-  displayedPage: number
-  totalPages: number
-  onGoToPage: (page: number) => void
-  formatDate: (value: string) => string
-  formatCurrency: (value: number) => string
-  getDueDate: (date: string, terms: Invoice['paymentTermsDays']) => string
-  isDueSoon: (invoice: Invoice) => boolean
-  isOverdue: (invoice: Invoice) => boolean
+  pagination: {
+    firstInvoiceNumber: number
+    lastInvoiceNumber: number
+    pageSize: InvoicePageSize
+    onChangePageSize: (value: string) => void
+    displayedPage: number
+    totalPages: number
+    onGoToPage: (page: number) => void
+  }
+  formatters: {
+    formatDate: (value: string) => string
+    formatCurrency: (value: number) => string
+    getDueDate: (date: string, terms: Invoice['paymentTermsDays']) => string
+    isDueSoon: (invoice: Invoice) => boolean
+    isOverdue: (invoice: Invoice) => boolean
+  }
 }
 
 export function InvoiceTable({
-  invoices,
-  pageInvoices,
-  detailInvoiceId,
-  invoiceSort,
-  onSort,
-  onSelectInvoice,
-  onCreateInvoice,
-  onDuplicateInvoice,
-  onSendReminder,
-  onDownloadPdf,
-  onChangeStatus,
-  onResetFilters,
+  data: { invoices, pageInvoices, detailInvoiceId },
+  sorting: { invoiceSort, onSort },
+  actions: {
+    onSelectInvoice,
+    onCreateInvoice,
+    onDuplicateInvoice,
+    onSendReminder,
+    onDownloadPdf,
+    onChangeStatus,
+    onResetFilters,
+  },
   savingInvoiceId,
-  firstInvoiceNumber,
-  lastInvoiceNumber,
-  pageSize,
-  onChangePageSize,
-  displayedPage,
-  totalPages,
-  onGoToPage,
-  formatDate,
-  formatCurrency,
-  getDueDate,
-  isDueSoon,
-  isOverdue,
+  pagination: {
+    firstInvoiceNumber,
+    lastInvoiceNumber,
+    pageSize,
+    onChangePageSize,
+    displayedPage,
+    totalPages,
+    onGoToPage,
+  },
+  formatters: { formatDate, formatCurrency, getDueDate, isDueSoon, isOverdue },
 }: InvoiceTableProps) {
   const [openInvoiceActionId, setOpenInvoiceActionId] = useState<string | null>(null)
-  const tableDragRef = useRef<{ pointerId: number; startX: number; scrollLeft: number; dragging: boolean } | null>(null)
-  const suppressTableClickRef = useRef(false)
-
-  const handleTablePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    suppressTableClickRef.current = false
-    if (event.pointerType !== 'mouse' || event.button !== 0) return
-    if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [role="button"]')) return
-
-    tableDragRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      scrollLeft: event.currentTarget.scrollLeft,
-      dragging: false,
-    }
-  }
-
-  const handleTablePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = tableDragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-
-    const delta = event.clientX - drag.startX
-    if (!drag.dragging && Math.abs(delta) < 4) return
-
-    if (!drag.dragging) {
-      drag.dragging = true
-      event.currentTarget.setPointerCapture(event.pointerId)
-      event.currentTarget.classList.add('is-dragging')
-    }
-
-    event.preventDefault()
-    event.currentTarget.scrollLeft = drag.scrollLeft - delta
-  }
-
-  const handleTablePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = tableDragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-
-    if (drag.dragging) {
-      suppressTableClickRef.current = true
-      event.currentTarget.classList.remove('is-dragging')
-    }
-    tableDragRef.current = null
-  }
+  const {
+    handlePointerDown,
+    handlePointerMove,
+    handlePointerEnd,
+    handleClickCapture,
+  } = useHorizontalTableScroll()
 
   return (
     <section className="workspace-card transactions-card">
@@ -126,16 +96,11 @@ export function InvoiceTable({
         role="region"
         aria-label="Invoice table. Scroll horizontally to see all columns."
         tabIndex={0}
-        onPointerDown={handleTablePointerDown}
-        onPointerMove={handleTablePointerMove}
-        onPointerUp={handleTablePointerEnd}
-        onPointerCancel={handleTablePointerEnd}
-        onClickCapture={(event) => {
-          if (!suppressTableClickRef.current) return
-          suppressTableClickRef.current = false
-          event.preventDefault()
-          event.stopPropagation()
-        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onClickCapture={handleClickCapture}
       >
         <table className="transactions-table">
           <colgroup>

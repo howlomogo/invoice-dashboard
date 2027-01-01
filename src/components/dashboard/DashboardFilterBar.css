@@ -1,0 +1,230 @@
+.filter-bar {
+  display: flex;
+  min-height: 76px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 28px;
+  border-bottom: 1px solid #e8eaf0;
+  background: #fff;
+}
+
+.search-control,
+.date-control,
+.status-control {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #6f7584;
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.search-control {
+  width: clamp(190px, 25vw, 310px);
+}
+
+.search-input-wrap,
+.control-select {
+  display: flex;
+  height: 30px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid #dfe2e9;
+  border-radius: 6px;
+  color: #747b8a;
+  background: #fff;
+  font-size: 11px;
+}
+
+.search-input-wrap input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: #33384a;
+  background: transparent;
+  font-size: 11px;
+}
+
+.search-input-wrap input::placeholder {
+  color: #a1a6b2;
+}
+
+.search-clear {
+  flex: 0 0 auto;
+  padding: 2px;
+  border: 0;
+  color: #9197a5;
+  background: transparent;
+  cursor: pointer;
+}
+
+.date-control {
+  width: 184px;
+}
+
+.control-select {
+  justify-content: space-between;
+  gap: 8px;
+  color: #454a5b;
+}
+
+.control-select span {
+  flex: 1;
+}
+
+.control-select select {
+  min-width: 0;
+  flex: 1;
+  appearance: none;
+  border: 0;
+  outline: 0;
+  color: #454a5b;
+  background: transparent;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.status-control {
+  min-width: 265px;
+  flex: 1;
+}
+
+.status-options {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.filter-chip {
+  display: inline-flex;
+  height: 26px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid #e1e4eb;
+  border-radius: 999px;
+  color: #626879;
+  background: white;
+  font-size: 10px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.filter-chip.selected {
+  border-color: #dcd8ff;
+  color: #4e43af;
+  background: #f2f0ff;
+}
+
+.filter-chip:focus-visible,
+.small-button:focus-visible,
+.search-clear:focus-visible {
+  outline: 2px solid #8277e3;
+  outline-offset: 2px;
+}
+
+.mini-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.paid-dot {
+  background: #41ae81;
+}
+
+.pending-dot {
+  background: #8476e8;
+}
+
+.refunded-dot {
+  background: #98a0ae;
+}
+
+.due-soon-dot {
+  background: #6491cd;
+}
+
+.overdue-dot {
+  background: #c86a68;
+}
+
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-top: 13px;
+}
+
+.small-button {
+  display: inline-flex;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid #dfe2e9;
+  border-radius: 6px;
+  color: #444a5a;
+  background: #fff;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.small-button:hover {
+  background: #f8f8fb;
+}
+
+@media (width < 80rem) {
+  .filter-bar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .status-control {
+    flex: 1 1 100%;
+    order: 4;
+  }
+
+  .filter-actions {
+    margin-left: auto;
+  }
+}
+
+@media (width < 48rem) {
+  .filter-bar {
+    padding-right: 17px;
+    padding-left: 17px;
+  }
+}
+
+@media (width < 40rem) {
+  .filter-bar {
+    gap: 9px;
+  }
+
+  .search-control {
+    width: 100%;
+  }
+
+  .date-control {
+    width: auto;
+    flex: 1;
+  }
+
+  .status-control {
+    min-width: 0;
+    overflow-x: auto;
+  }
+
+  .status-options {
+    width: max-content;
+  }
+
+  .filter-actions {
+    padding-top: 13px;
+  }
+}

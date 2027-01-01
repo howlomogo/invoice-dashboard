@@ -28,6 +28,7 @@ export function useInvoiceStatus(
 ) {
   const [savingInvoiceId, setSavingInvoiceId] = useState<string | null>(null)
   const [savingInvoiceStatus, setSavingInvoiceStatus] = useState<StatusTransition | null>(null)
+  const [pendingStatusConfirmation, setPendingStatusConfirmation] = useState<StatusTransition | null>(null)
 
   const updateInvoiceStatus = async (status: StatusTransition) => {
     const requiredStatus = status === 'Paid' ? 'Pending invoice' : 'Paid'
@@ -66,5 +67,19 @@ export function useInvoiceStatus(
     }
   }
 
-  return { savingInvoiceId, savingInvoiceStatus, updateInvoiceStatus }
+  const requestStatusConfirmation = (status: StatusTransition) => setPendingStatusConfirmation(status)
+  const dismissStatusConfirmation = () => setPendingStatusConfirmation(null)
+  const confirmStatusChange = (status: StatusTransition) => {
+    updateInvoiceStatus(status)
+    dismissStatusConfirmation()
+  }
+
+  return {
+    savingInvoiceId,
+    savingInvoiceStatus,
+    pendingStatusConfirmation,
+    requestStatusConfirmation,
+    dismissStatusConfirmation,
+    confirmStatusChange,
+  }
 }
