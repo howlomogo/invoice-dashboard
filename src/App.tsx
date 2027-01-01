@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import type { FormEvent } from 'react'
 import {
   Bell,
   CalendarDays,
@@ -11,22 +10,15 @@ import {
   X,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Invoice, InvoiceComment, PaymentTermsDays } from './invoiceTypes'
+import type { Invoice, PaymentTermsDays } from './invoiceTypes'
 import { dateDaysAgo, getDueDateIso, isDueSoonInvoice, isOverdueInvoice, parseInvoiceDate } from './invoiceDateUtils'
 import { useInvoiceFilters, dateRanges, statusOptions } from './hooks/useInvoiceFilters'
 import type { DateRange } from './hooks/useInvoiceFilters'
-import {
-  isValidInvoiceDate,
-  loadCreatedInvoices,
-  loadInvoiceComments,
-  loadInvoiceEdits,
-  loadInvoices,
-  persistCreatedInvoices,
-  persistInvoiceComments,
-  persistInvoiceEdits,
-  persistInvoiceStatuses,
-} from './data/invoiceStorage'
-import type { EditableInvoiceDetails } from './data/invoiceStorage'
+import { useInvoiceComments } from './hooks/useInvoiceComments'
+import { useInvoiceCreation } from './hooks/useInvoiceCreation'
+import { useInvoiceEditing } from './hooks/useInvoiceEditing'
+import { useInvoiceStatus } from './hooks/useInvoiceStatus'
+import { loadInvoices } from './data/invoiceStorage'
 import { InvoiceTable } from './components/dashboard/InvoiceTable'
 import { InvoiceDetailPanel } from './components/dashboard/InvoiceDetailPanel'
 import { InvoiceFormFields } from './components/dashboard/InvoiceFormFields'
@@ -44,19 +36,6 @@ import {
 import { Toaster } from '@/components/ui/sonner'
 import './App.css'
 import { RevenueOverview } from './components/dashboard/RevenueOverview'
-
-type InvoiceEditDraft = Omit<EditableInvoiceDetails, 'amount' | 'paymentTermsDays'> & {
-  amount: string
-  id: string
-  paymentTermsDays: PaymentTermsDays
-}
-
-function getInvoiceInitials(name: string) {
-  const words = name.trim().split(/\s+/)
-  return (words.length > 1
-    ? `${words[0][0]}${words[words.length - 1][0]}`
-    : words[0].slice(0, 2)).toUpperCase()
-}
 
 function formatInvoiceDate(value: string) {
   return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(parseInvoiceDate(value))
@@ -256,40 +235,11 @@ function downloadInvoicePdf(invoice: Invoice) {
   printWindow.print()
 }
 
-const MOCK_SAVE_FAILURE_RATE = 0
-
-function saveInvoiceStatus(invoiceId: string) {
-  return new Promise<void>((resolve, reject) => {
-    window.setTimeout(() => {
-      if (Math.random() < MOCK_SAVE_FAILURE_RATE) {
-        reject(new Error(`Could not save ${invoiceId}.`))
-        return
-      }
-      resolve()
-    }, 450)
-  })
-}
-
 function App() {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null)
   const [invoiceData, setInvoiceData] = useState<Invoice[]>([])
   const [isLoadingInvoices, setIsLoadingInvoices] = useState(true)
   const [invoiceLoadError, setInvoiceLoadError] = useState<string | null>(null)
-  const [createDialogOpen, setCreateDialogOpen] = useState(false)
-  const [duplicateSourceInvoiceId, setDuplicateSourceInvoiceId] = useState<string | null>(null)
-  const [createCustomer, setCreateCustomer] = useState('')
-  const [createEmail, setCreateEmail] = useState('')
-  const [createPlan, setCreatePlan] = useState('')
-  const [createAmount, setCreateAmount] = useState('')
-  const [createPaymentTermsDays, setCreatePaymentTermsDays] = useState<PaymentTermsDays>(14)
-  const [editDraft, setEditDraft] = useState<InvoiceEditDraft | null>(null)
-  const [createDate, setCreateDate] = useState(() => dateDaysAgo(0))
-  const [invoiceComments, setInvoiceComments] = useState<Record<string, InvoiceComment[]>>(
-    () => loadInvoiceComments(MOCK_CURRENT_USER, reportStorageError),
-  )
-  const [invoiceCommentDrafts, setInvoiceCommentDrafts] = useState<Record<string, string>>({})
-  const [savingInvoiceId, setSavingInvoiceId] = useState<string | null>(null)
-  const [savingInvoiceStatus, setSavingInvoiceStatus] = useState<'Paid' | 'Refunded' | null>(null)
   const [pendingStatusConfirmation, setPendingStatusConfirmation] = useState<'Paid' | 'Refunded' | null>(null)
   const {
     filters,
@@ -316,6 +266,18 @@ function App() {
     goToPage,
   } = useInvoiceFilters(invoiceData)
 
+  const invoiceCreation = useInvoiceCreation(
+    invoiceData,
+    setInvoiceData,
+    (invoiceId) => {
+      setSearchInput('')
+      updateFilters({ search: '', statuses: [], dateRange: 'all' })
+      setSelectedInvoiceId(invoiceId)
+    },
+    reportStorageError,
+  )
+  const invoiceEditing = useInvoiceEditing(invoiceData, setInvoiceData, reportStorageError)
+
   useEffect(() => {
     let active = true
     loadInvoices(MOCK_CURRENT_USER, reportStorageError)
@@ -336,226 +298,22 @@ function App() {
     }
   }, [])
 
-  const updateInvoiceStatus = async (status: 'Paid' | 'Refunded') => {
-    const requiredStatus = status === 'Paid' ? 'Pending invoice' : 'Paid'
-    if (!detailInvoice || detailInvoice.status !== requiredStatus || savingInvoiceId) return
-
-    const invoiceBeingUpdated = detailInvoice
-    const previousInvoices = invoiceData
-    const statusChangedAt = new Date().toISOString()
-    const updatedInvoices = invoiceData.map((invoice): Invoice =>
-      invoice.id === invoiceBeingUpdated.id
-        ? {
-          ...invoice,
-          status,
-          paidBy: status === 'Paid' ? MOCK_CURRENT_USER : undefined,
-          paidAt: status === 'Paid' ? statusChangedAt : undefined,
-          refundedBy: status === 'Refunded' ? MOCK_CURRENT_USER : undefined,
-          refundedAt: status === 'Refunded' ? statusChangedAt : undefined,
-        }
-        : invoice,
-    )
-    setSavingInvoiceId(invoiceBeingUpdated.id)
-    setSavingInvoiceStatus(status)
-    setInvoiceData(updatedInvoices)
-    try {
-      await saveInvoiceStatus(invoiceBeingUpdated.id)
-      persistInvoiceStatuses(updatedInvoices)
-      toast.success(`Invoice ${invoiceBeingUpdated.id} marked as ${status.toLowerCase()}.`)
-    } catch (error) {
-      setInvoiceData(previousInvoices)
-      toast.error(error instanceof Error
-        ? `${error.message} The change was reverted.`
-        : 'Could not save the invoice. The change was reverted.')
-    } finally {
-      setSavingInvoiceId(null)
-      setSavingInvoiceStatus(null)
-    }
-  }
-
   const detailInvoice = selectedInvoiceId
     ? pageInvoices.find((invoice) => invoice.id === selectedInvoiceId) ?? pageInvoices[0]
     : null
-  const commentDraft = detailInvoice ? invoiceCommentDrafts[detailInvoice.id] ?? '' : ''
-  const invoiceCommentsForDetail = detailInvoice ? invoiceComments[detailInvoice.id] ?? [] : []
-
-  const addInvoiceComment = () => {
-    if (!detailInvoice || !commentDraft.trim()) return
-
-    const invoiceId = detailInvoice.id
-    const comment: InvoiceComment = {
-      id: window.crypto.randomUUID(),
-      text: commentDraft.trim(),
-      author: 'Alex Morgan',
-      createdAt: new Date().toISOString(),
-    }
-    const nextComments = {
-      ...invoiceComments,
-      [invoiceId]: [comment, ...(invoiceComments[invoiceId] ?? [])],
-    }
-
-    try {
-      persistInvoiceComments(nextComments)
-      setInvoiceComments(nextComments)
-      setInvoiceCommentDrafts((drafts) => ({ ...drafts, [invoiceId]: '' }))
-      toast.success('Internal note added.')
-    } catch (error) {
-      toast.error(error instanceof Error
-        ? `Could not add the internal note. ${error.message}`
-        : 'Could not add the internal note.')
-    }
-  }
-
-  const deleteInvoiceComment = (commentId: string) => {
-    if (!detailInvoice) return
-
-    const invoiceId = detailInvoice.id
-    const remainingComments = (invoiceComments[invoiceId] ?? []).filter((comment) => comment.id !== commentId)
-    const nextComments = { ...invoiceComments }
-    if (remainingComments.length) nextComments[invoiceId] = remainingComments
-    else delete nextComments[invoiceId]
-
-    try {
-      persistInvoiceComments(nextComments)
-      setInvoiceComments(nextComments)
-      toast.success('Internal note deleted.')
-    } catch (error) {
-      toast.error(error instanceof Error
-        ? `Could not delete the internal note. ${error.message}`
-        : 'Could not delete the internal note.')
-    }
-  }
-
-  const resetCreateForm = () => {
-    setCreateCustomer('')
-    setCreateEmail('')
-    setCreatePlan('')
-    setCreateAmount('')
-    setCreatePaymentTermsDays(14)
-    setCreateDate(dateDaysAgo(0))
-  }
-
-  const openDuplicateInvoiceDraft = (invoice: Invoice) => {
-    resetCreateForm()
-    setCreateCustomer(invoice.customer)
-    setCreateEmail(invoice.email)
-    setCreatePlan(invoice.plan)
-    setCreateAmount(String(invoice.amount))
-    setCreatePaymentTermsDays(invoice.paymentTermsDays)
-    setDuplicateSourceInvoiceId(invoice.id)
-    setCreateDialogOpen(true)
-  }
-
-  const createInvoice = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const amount = Number(createAmount)
-    if (!createCustomer.trim() || !createEmail.trim() || !createPlan.trim() || !createDate || !Number.isFinite(amount) || amount <= 0) {
-      toast.error('Complete all fields with a valid amount.')
-      return
-    }
-
-    const highestSequence = invoiceData.reduce((highest, invoice) => {
-      const match = invoice.id.match(/^INV-\d{4}-(\d+)$/)
-      return match ? Math.max(highest, Number(match[1])) : highest
-    }, 0)
-    const year = Number(createDate.slice(0, 4))
-    const id = `INV-${year}-${String(highestSequence + 1).padStart(3, '0')}`
-    const invoice: Invoice = {
-      customer: createCustomer.trim(),
-      email: createEmail.trim(),
-      initials: getInvoiceInitials(createCustomer),
-      plan: createPlan.trim(),
-      date: createDate,
-      id,
-      amount,
-      paymentTermsDays: createPaymentTermsDays,
-      status: 'Pending invoice',
-      color: 'violet',
-    }
-
-    const createdInvoices = [...loadCreatedInvoices(reportStorageError), invoice]
-    const nextInvoices = [...invoiceData, invoice].sort((left, right) =>
-      right.date.localeCompare(left.date) || right.id.localeCompare(left.id),
-    )
-    try {
-      persistCreatedInvoices(createdInvoices)
-      persistInvoiceStatuses(nextInvoices)
-      setInvoiceData(nextInvoices)
-      setCreateDialogOpen(false)
-      setDuplicateSourceInvoiceId(null)
-      resetCreateForm()
-      setSearchInput('')
-      updateFilters({ search: '', statuses: [], dateRange: 'all' })
-      setSelectedInvoiceId(invoice.id)
-      toast.success(`Invoice ${invoice.id} created.`)
-    } catch (error) {
-      toast.error(error instanceof Error
-        ? `Could not create the invoice. ${error.message}`
-        : 'Could not create the invoice.')
-    }
-  }
-
-  const startEditingInvoice = (invoice: Invoice) => {
-    if (invoice.status !== 'Pending invoice') return
-    setEditDraft({
-      id: invoice.id,
-      customer: invoice.customer,
-      email: invoice.email,
-      initials: invoice.initials,
-      plan: invoice.plan,
-      date: invoice.date,
-      amount: String(invoice.amount),
-      paymentTermsDays: invoice.paymentTermsDays,
-    })
-  }
-
-  const saveInvoiceEdits = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (!editDraft) return
-
-    const originalInvoice = invoiceData.find((invoice) => invoice.id === editDraft.id)
-    if (!originalInvoice || originalInvoice.status !== 'Pending invoice') {
-      toast.error('Only pending invoices can be edited.')
-      setEditDraft(null)
-      return
-    }
-
-    const amount = Number(editDraft.amount)
-    if (!editDraft.customer.trim() ||
-      !editDraft.email.trim() ||
-      !editDraft.plan.trim() ||
-      !isValidInvoiceDate(editDraft.date) ||
-      !Number.isFinite(amount) ||
-      amount <= 0) {
-      toast.error('Complete all fields with a valid amount.')
-      return
-    }
-
-    const details: EditableInvoiceDetails = {
-      customer: editDraft.customer.trim(),
-      email: editDraft.email.trim(),
-      initials: getInvoiceInitials(editDraft.customer),
-      plan: editDraft.plan,
-      date: editDraft.date,
-      amount,
-      paymentTermsDays: editDraft.paymentTermsDays,
-    }
-    const nextInvoices = invoiceData
-      .map((invoice): Invoice => invoice.id === editDraft.id ? { ...invoice, ...details } : invoice)
-      .sort((left, right) => right.date.localeCompare(left.date) || right.id.localeCompare(left.id))
-    const nextEdits = { ...loadInvoiceEdits(reportStorageError), [editDraft.id]: details }
-
-    try {
-      persistInvoiceEdits(nextEdits)
-      setInvoiceData(nextInvoices)
-      setEditDraft(null)
-      toast.success(`Invoice ${editDraft.id} updated.`)
-    } catch (error) {
-      toast.error(error instanceof Error
-        ? `Could not save invoice changes. ${error.message}`
-        : 'Could not save invoice changes.')
-    }
-  }
+  const { savingInvoiceId, savingInvoiceStatus, updateInvoiceStatus } = useInvoiceStatus(
+    invoiceData,
+    setInvoiceData,
+    detailInvoice,
+    MOCK_CURRENT_USER,
+  )
+  const {
+    comments: invoiceCommentsForDetail,
+    commentDraft,
+    setCommentDraft,
+    addComment,
+    deleteComment,
+  } = useInvoiceComments(detailInvoice?.id ?? null, MOCK_CURRENT_USER)
 
   if (isLoadingInvoices) {
     return (
@@ -664,8 +422,8 @@ function App() {
             invoiceSort={invoiceSort}
             onSort={toggleInvoiceSort}
             onSelectInvoice={setSelectedInvoiceId}
-            onCreateInvoice={() => setCreateDialogOpen(true)}
-            onDuplicateInvoice={openDuplicateInvoiceDraft}
+            onCreateInvoice={invoiceCreation.openDialog}
+            onDuplicateInvoice={invoiceCreation.openDuplicateDraft}
             onSendReminder={openInvoiceReminderEmail}
             onDownloadPdf={downloadInvoicePdf}
             onChangeStatus={(invoice, status) => {
@@ -703,14 +461,10 @@ function App() {
           isDueSoon={isDueSoonInvoice}
           isOverdue={isOverdueInvoice}
           onClose={() => setSelectedInvoiceId(null)}
-          onCommentDraftChange={(value) => {
-            if (detailInvoice) {
-              setInvoiceCommentDrafts((drafts) => ({ ...drafts, [detailInvoice.id]: value }))
-            }
-          }}
-          onAddComment={addInvoiceComment}
-          onDeleteComment={deleteInvoiceComment}
-          onEdit={startEditingInvoice}
+          onCommentDraftChange={setCommentDraft}
+          onAddComment={addComment}
+          onDeleteComment={deleteComment}
+          onEdit={invoiceEditing.startEditing}
           onSendReminder={openInvoiceReminderEmail}
           onRequestStatusChange={setPendingStatusConfirmation}
           onDownloadPdf={downloadInvoicePdf}
@@ -749,28 +503,21 @@ function App() {
             </DialogContent>
           </Dialog>
           <Dialog
-            open={editDraft !== null}
+            open={invoiceEditing.draft !== null}
             onOpenChange={(open) => {
-              if (!open) setEditDraft(null)
+              if (!open) invoiceEditing.close()
             }}
           >
-            {editDraft && (
+            {invoiceEditing.draft && (
               <DialogContent className="edit-invoice-dialog">
                 <DialogHeader>
                   <DialogTitle>Edit invoice</DialogTitle>
                   <DialogDescription>Only pending invoices can be edited. Changes are saved on this device.</DialogDescription>
                 </DialogHeader>
-                <form className="create-invoice-form" onSubmit={saveInvoiceEdits}>
+                <form className="create-invoice-form" onSubmit={invoiceEditing.save}>
                   <InvoiceFormFields
-                    values={editDraft}
-                    onChange={{
-                      customer: (customer) => setEditDraft((draft) => draft ? { ...draft, customer } : null),
-                      email: (email) => setEditDraft((draft) => draft ? { ...draft, email } : null),
-                      plan: (plan) => setEditDraft((draft) => draft ? { ...draft, plan } : null),
-                      amount: (amount) => setEditDraft((draft) => draft ? { ...draft, amount } : null),
-                      date: (date) => setEditDraft((draft) => draft ? { ...draft, date } : null),
-                      paymentTermsDays: (paymentTermsDays) => setEditDraft((draft) => draft ? { ...draft, paymentTermsDays } : null),
-                    }}
+                    values={invoiceEditing.draft}
+                    onChange={invoiceEditing.onChange}
                   />
                   <DialogFooter>
                     <DialogClose render={<Button variant="outline" className="dialog-action-button" />}>Cancel</DialogClose>
@@ -783,42 +530,22 @@ function App() {
         </>}
       </div>
       <Dialog
-        open={createDialogOpen}
-        onOpenChange={(open) => {
-          setCreateDialogOpen(open)
-          if (!open && duplicateSourceInvoiceId) {
-            setDuplicateSourceInvoiceId(null)
-            resetCreateForm()
-          }
-        }}
+        open={invoiceCreation.dialogOpen}
+        onOpenChange={invoiceCreation.onDialogOpenChange}
       >
         <DialogContent className="create-invoice-dialog">
           <DialogHeader>
-            <DialogTitle>{duplicateSourceInvoiceId ? 'Duplicate invoice as draft' : 'Create invoice'}</DialogTitle>
+            <DialogTitle>{invoiceCreation.duplicateSourceInvoiceId ? 'Duplicate invoice as draft' : 'Create invoice'}</DialogTitle>
             <DialogDescription>
-              {duplicateSourceInvoiceId
+              {invoiceCreation.duplicateSourceInvoiceId
                 ? 'Review the copied details. Saving creates a new pending invoice dated today.'
                 : 'Add an invoice without processing a payment or generating a PDF.'}
             </DialogDescription>
           </DialogHeader>
-          <form className="create-invoice-form" onSubmit={createInvoice}>
+          <form className="create-invoice-form" onSubmit={invoiceCreation.submit}>
             <InvoiceFormFields
-              values={{
-                customer: createCustomer,
-                email: createEmail,
-                plan: createPlan,
-                amount: createAmount,
-                date: createDate,
-                paymentTermsDays: createPaymentTermsDays,
-              }}
-              onChange={{
-                customer: setCreateCustomer,
-                email: setCreateEmail,
-                plan: setCreatePlan,
-                amount: setCreateAmount,
-                date: setCreateDate,
-                paymentTermsDays: setCreatePaymentTermsDays,
-              }}
+              values={invoiceCreation.values}
+              onChange={invoiceCreation.onChange}
               showPlanPlaceholder
               customerPlaceholder="Acme Studio"
               emailPlaceholder="billing@acme.com"
@@ -827,7 +554,7 @@ function App() {
             <DialogFooter>
               <DialogClose render={<Button variant="outline" className="dialog-action-button" />}>Cancel</DialogClose>
               <Button type="submit" className="create-invoice-button dialog-action-button">
-                {duplicateSourceInvoiceId ? 'Create duplicate' : 'Create invoice'}
+                {invoiceCreation.duplicateSourceInvoiceId ? 'Create duplicate' : 'Create invoice'}
               </Button>
             </DialogFooter>
           </form>

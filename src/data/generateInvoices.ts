@@ -48,11 +48,16 @@ function getRefundedAt(invoiceDate: string) {
 
 export function generateInvoices(faker: Faker, seed: number, now = new Date()): Invoice[] {
   faker.seed(seed)
-  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
-  const firstMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - MONTH_COUNT + 1, 1, 12))
+  const today = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
   const latestDate = new Date(today)
   latestDate.setUTCDate(latestDate.getUTCDate() - 1)
   latestDate.setUTCHours(23, 59, 59, 999)
+  const firstMonth = new Date(Date.UTC(
+    latestDate.getUTCFullYear(),
+    latestDate.getUTCMonth() - MONTH_COUNT + 1,
+    1,
+    12,
+  ))
 
   return Array.from({ length: INVOICE_COUNT }, (_, index) => {
     const customer = faker.company.name()
