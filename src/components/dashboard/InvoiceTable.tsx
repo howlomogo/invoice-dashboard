@@ -6,11 +6,10 @@ import { Button } from '@/components/ui/button'
 import { InvoicePagination } from './InvoicePagination'
 import { InvoiceRowActions } from './InvoiceRowActions'
 import { InvoiceStatusBadge } from './InvoiceStatusBadge'
-import type { InvoicePageSize } from './invoiceTableConstants'
+import type { InvoicePageSize, InvoiceSort, InvoiceSortKey } from './invoiceTableConstants'
 import './InvoiceTable.css'
 
-export type InvoiceSortKey = 'customer' | 'plan' | 'date' | 'dueDate' | 'id' | 'amount' | 'status'
-export type InvoiceSort = { key: InvoiceSortKey; direction: 'asc' | 'desc' }
+export type { InvoiceSort, InvoiceSortKey } from './invoiceTableConstants'
 
 type InvoiceTableProps = {
   invoices: Invoice[]
