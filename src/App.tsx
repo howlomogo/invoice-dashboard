@@ -1,19 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   Bell,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   CalendarDays,
   CheckCircle2,
   ChevronDown,
   CircleHelp,
   Download,
-  Ellipsis,
   LoaderCircle,
   Pencil,
-  Plus,
   RotateCcw,
   Search,
   Sparkles,
@@ -22,6 +17,11 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Invoice, InvoiceStatus, PaymentTermsDays } from './invoiceTypes'
+import { InvoiceTable } from './components/dashboard/InvoiceTable'
+import { InvoiceStatusBadge } from './components/dashboard/InvoiceStatusBadge'
+import { INVOICE_PAGE_SIZE_OPTIONS } from './components/dashboard/invoiceTableConstants'
+import type { InvoicePageSize } from './components/dashboard/invoiceTableConstants'
+import type { InvoiceSort, InvoiceSortKey } from './components/dashboard/InvoiceTable'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -32,22 +32,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import { Toaster } from '@/components/ui/sonner'
 import './App.css'
+import { RevenueOverview } from './components/dashboard/RevenueOverview'
 
 type StatusKey = 'paid' | 'pending' | 'refunded' | 'due-soon' | 'overdue'
 type DateRange = '7d' | '30d' | '90d' | 'all'
-type InvoiceSortKey = 'customer' | 'plan' | 'date' | 'dueDate' | 'id' | 'amount' | 'status'
-type InvoiceSort = { key: InvoiceSortKey; direction: 'asc' | 'desc' }
 type Filters = {
   search: string
   statuses: StatusKey[]
@@ -76,7 +66,6 @@ type InvoiceEditDraft = Omit<EditableInvoiceDetails, 'amount' | 'paymentTermsDay
   id: string
   paymentTermsDays: PaymentTermsDays
 }
-
 const statusOptions: { key: StatusKey; label: string; status: InvoiceStatus | null; dot: string }[] = [
   { key: 'paid', label: 'Paid', status: 'Paid', dot: 'paid-dot' },
   { key: 'pending', label: 'Pending invoice', status: 'Pending invoice', dot: 'pending-dot' },
@@ -108,8 +97,6 @@ const paymentTermsOptions: { days: PaymentTermsDays; label: string }[] = [
   { days: 14, label: 'Net 14 days' },
   { days: 30, label: 'Net 30 days' },
 ]
-const PAGE_SIZE_OPTIONS = [10, 25, 50] as const
-type PageSize = (typeof PAGE_SIZE_OPTIONS)[number]
 const DUE_SOON_DAYS = 7
 
 function dateDaysAgo(days: number) {
@@ -819,53 +806,9 @@ function App() {
   const [savingInvoiceId, setSavingInvoiceId] = useState<string | null>(null)
   const [savingInvoiceStatus, setSavingInvoiceStatus] = useState<'Paid' | 'Refunded' | null>(null)
   const [pendingStatusConfirmation, setPendingStatusConfirmation] = useState<'Paid' | 'Refunded' | null>(null)
-  const [openInvoiceActionId, setOpenInvoiceActionId] = useState<string | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
-  const [pageSize, setPageSize] = useState<PageSize>(10)
+  const [pageSize, setPageSize] = useState<InvoicePageSize>(10)
   const [invoiceSort, setInvoiceSort] = useState<InvoiceSort>({ key: 'date', direction: 'desc' })
-  const tableDragRef = useRef<{ pointerId: number; startX: number; scrollLeft: number; dragging: boolean } | null>(null)
-  const suppressTableClickRef = useRef(false)
-
-  const handleTablePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    suppressTableClickRef.current = false
-    if (event.pointerType !== 'mouse' || event.button !== 0) return
-    if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, [role="button"]')) return
-
-    tableDragRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      scrollLeft: event.currentTarget.scrollLeft,
-      dragging: false,
-    }
-  }
-
-  const handleTablePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = tableDragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-
-    const delta = event.clientX - drag.startX
-    if (!drag.dragging && Math.abs(delta) < 4) return
-
-    if (!drag.dragging) {
-      drag.dragging = true
-      event.currentTarget.setPointerCapture(event.pointerId)
-      event.currentTarget.classList.add('is-dragging')
-    }
-
-    event.preventDefault()
-    event.currentTarget.scrollLeft = drag.scrollLeft - delta
-  }
-
-  const handleTablePointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = tableDragRef.current
-    if (!drag || drag.pointerId !== event.pointerId) return
-
-    if (drag.dragging) {
-      suppressTableClickRef.current = true
-      event.currentTarget.classList.remove('is-dragging')
-    }
-    tableDragRef.current = null
-  }
 
   useEffect(() => {
     let active = true
@@ -1014,7 +957,7 @@ function App() {
   }
 
   const changePageSize = (value: string) => {
-    const nextPageSize = PAGE_SIZE_OPTIONS.find((size) => size === Number(value))
+    const nextPageSize = INVOICE_PAGE_SIZE_OPTIONS.find((size) => size === Number(value))
     if (nextPageSize === undefined) return
     setPageSize(nextPageSize)
     setCurrentPage(1)
@@ -1341,263 +1284,48 @@ function App() {
 
       <div className="dashboard-layout">
         <main className="dashboard-main">
-          <section className="metric-grid" aria-label="Invoice overview">
-            <MetricCard title="Total revenue" value={formatCurrency(paidRevenue)} note="collected in matching invoices" />
-            <MetricCard title="Active subscriptions" value={String(activeSubscriptions)} note="in matching invoices" />
-            <MetricCard title="Unpaid invoices" value={String(unpaidCount)} warning={unpaidCount ? 'Needs review' : undefined} note={unpaidCount ? undefined : 'no invoices awaiting payment'} />
-            <MetricCard title="Refund rate" value={`${refundRate.toFixed(1)}%`} note="of matching invoices" neutral />
-          </section>
+          <RevenueOverview
+            paidRevenue={paidRevenue}
+            activeSubscriptions={activeSubscriptions}
+            unpaidCount={unpaidCount}
+            refundRate={refundRate}
+            chartData={chartData}
+            chartSubtitle={filters.dateRange === 'all'
+              ? 'Monthly revenue across all matching invoices'
+              : 'Daily revenue from invoices matching your filters'}
+            formatCurrency={formatCurrency}
+          />
 
-          <section className="workspace-card chart-card">
-            <div className="section-heading">
-              <div><h1>Revenue trend</h1><p>{filters.dateRange === 'all' ? 'Monthly revenue across all matching invoices' : 'Daily revenue from invoices matching your filters'}</p></div>
-              <div className="chart-period"><span className="legend-dot" /> Revenue</div>
-            </div>
-            <div className="chart-summary">{formatCurrency(paidRevenue)} <span>total collected</span></div>
-            <div className="revenue-chart">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData} margin={{ top: 8, right: 24, bottom: 0, left: 0 }}>
-                  <defs>
-                    <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#6756d8" stopOpacity={0.19} />
-                      <stop offset="95%" stopColor="#6756d8" stopOpacity={0.015} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} stroke="#eceef3" strokeDasharray="3 4" />
-                  <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: '#8a90a0', fontSize: 10 }} interval="preserveStartEnd" dy={9} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#8a90a0', fontSize: 10 }} tickFormatter={(value: number) => value === 0 ? '£0' : `£${(value / 1000).toFixed(value % 1000 ? 1 : 0)}k`} width={42} />
-                  <Tooltip
-                    formatter={(value) => [`£${Number(value).toLocaleString('en-GB')}`, 'Revenue']}
-                    contentStyle={{ border: '1px solid #e8eaf0', borderRadius: 9, boxShadow: '0 8px 24px #18213a12', fontSize: 12 }}
-                  />
-                  <Area type="monotone" dataKey="amount" stroke="#6756d8" strokeWidth={2} fill="url(#revenueGradient)" activeDot={{ r: 4, fill: '#6756d8', strokeWidth: 0 }} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-
-          <section className="workspace-card transactions-card">
-            <div className="transactions-heading">
-              <div><h2>Recent transactions <span className="count-badge">{filteredInvoices.length}</span></h2><p>Keep track of your latest invoices and payments.</p></div>
-              <div className="transactions-heading-actions">
-                <Button type="button" size="sm" className="create-invoice-button" onClick={() => setCreateDialogOpen(true)}>
-                  <Plus /> Create invoice
-                </Button>
-              </div>
-            </div>
-            <div
-              className="table-overflow"
-              role="region"
-              aria-label="Invoice table. Scroll horizontally to see all columns."
-              tabIndex={0}
-              onPointerDown={handleTablePointerDown}
-              onPointerMove={handleTablePointerMove}
-              onPointerUp={handleTablePointerEnd}
-              onPointerCancel={handleTablePointerEnd}
-              onClickCapture={(event) => {
-                if (!suppressTableClickRef.current) return
-                suppressTableClickRef.current = false
-                event.preventDefault()
-                event.stopPropagation()
-              }}
-            >
-              <table className="transactions-table">
-                <colgroup>
-                  <col className="customer-column" />
-                  <col className="plan-column" />
-                  <col className="issue-date-column" />
-                  <col className="due-date-column" />
-                  <col className="invoice-id-column" />
-                  <col className="amount-column" />
-                  <col className="status-column" />
-                  <col className="actions-column" />
-                </colgroup>
-                <thead>
-                  <tr>
-                    <SortableHeader label="Customer" sortKey="customer" sort={invoiceSort} onSort={toggleInvoiceSort} />
-                    <SortableHeader label="Plan / order" sortKey="plan" sort={invoiceSort} onSort={toggleInvoiceSort} />
-                    <SortableHeader label="Issue date" sortKey="date" sort={invoiceSort} onSort={toggleInvoiceSort} />
-                    <SortableHeader label="Due date" sortKey="dueDate" sort={invoiceSort} onSort={toggleInvoiceSort} />
-                    <SortableHeader label="Invoice ID" sortKey="id" sort={invoiceSort} onSort={toggleInvoiceSort} />
-                    <SortableHeader label="Amount" sortKey="amount" sort={invoiceSort} onSort={toggleInvoiceSort} className="align-right" />
-                    <SortableHeader label="Status" sortKey="status" sort={invoiceSort} onSort={toggleInvoiceSort} />
-                    <th><span className="visually-hidden">Actions</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredInvoices.length ? pageInvoices.map((invoice) => (
-                    <tr
-                      key={invoice.id}
-                      className={detailInvoice?.id === invoice.id ? 'selected-row' : undefined}
-                      aria-selected={detailInvoice?.id === invoice.id}
-                      onClick={() => setSelectedInvoiceId(invoice.id)}
-                    >
-                      <td>
-                        <button
-                          type="button"
-                          className="customer-select"
-                          aria-label={`View invoice ${invoice.id} for ${invoice.customer}`}
-                          aria-pressed={detailInvoice?.id === invoice.id}
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            setSelectedInvoiceId(invoice.id)
-                          }}
-                        >
-                          <span className={`customer-initials ${invoice.color}`}>{invoice.initials}</span>
-                          <strong>{invoice.customer}</strong>
-                        </button>
-                      </td>
-                      <td className="plan-cell">{invoice.plan}</td>
-                      <td className="date-cell">{formatInvoiceDate(invoice.date)}</td>
-                      <td className="date-cell">{getDueDate(invoice.date, invoice.paymentTermsDays)}</td>
-                      <td className="id-cell">#{invoice.id}</td>
-                      <td className="amount-cell">{formatCurrency(invoice.amount)}</td>
-                      <td>
-                        <div className="status-badges">
-                          <StatusBadge status={invoice.status} />
-                          {isDueSoonInvoice(invoice) && <StatusBadge status="Due soon" />}
-                          {isOverdueInvoice(invoice) && <StatusBadge status="Overdue" />}
-                        </div>
-                      </td>
-                      <td>
-                        <div
-                          className="invoice-row-actions"
-                          onClick={(event) => event.stopPropagation()}
-                          onBlur={(event) => {
-                            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-                              setOpenInvoiceActionId(null)
-                            }
-                          }}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Escape') {
-                              setOpenInvoiceActionId(null)
-                              event.currentTarget.querySelector<HTMLButtonElement>('.row-action')?.focus()
-                            }
-                          }}
-                        >
-                          <button
-                            type="button"
-                            className="row-action"
-                            aria-label={`More actions for ${invoice.id}`}
-                            aria-expanded={openInvoiceActionId === invoice.id}
-                            aria-controls={`invoice-row-menu-${invoice.id}`}
-                            onClick={() => setOpenInvoiceActionId((current) => current === invoice.id ? null : invoice.id)}
-                          >
-                            <Ellipsis size={17} />
-                          </button>
-                          {openInvoiceActionId === invoice.id && (
-                            <div
-                              className="invoice-row-menu"
-                              id={`invoice-row-menu-${invoice.id}`}
-                              role="group"
-                              aria-label={`Actions for invoice ${invoice.id}`}
-                            >
-                              <button
-                                type="button"
-                                className="invoice-row-menu-item"
-                                onClick={() => {
-                                  setOpenInvoiceActionId(null)
-                                  setSelectedInvoiceId(invoice.id)
-                                }}
-                              >
-                                View invoice
-                              </button>
-                              <button
-                                type="button"
-                                className="invoice-row-menu-item"
-                                onClick={() => {
-                                  setOpenInvoiceActionId(null)
-                                  openDuplicateInvoiceDraft(invoice)
-                                }}
-                              >
-                                Duplicate as draft
-                              </button>
-                              {invoice.status === 'Pending invoice' && (
-                                <>
-                                  <button
-                                    type="button"
-                                    className="invoice-row-menu-item"
-                                    onClick={() => {
-                                      setOpenInvoiceActionId(null)
-                                      openInvoiceReminderEmail(invoice)
-                                    }}
-                                  >
-                                    Send reminder
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="invoice-row-menu-item"
-                                    disabled={savingInvoiceId !== null}
-                                    onClick={() => {
-                                      setOpenInvoiceActionId(null)
-                                      setSelectedInvoiceId(invoice.id)
-                                      setPendingStatusConfirmation('Paid')
-                                    }}
-                                  >
-                                    Mark as paid
-                                  </button>
-                                </>
-                              )}
-                              {invoice.status === 'Paid' && (
-                                <button
-                                  type="button"
-                                  className="invoice-row-menu-item"
-                                  disabled={savingInvoiceId !== null}
-                                  onClick={() => {
-                                    setOpenInvoiceActionId(null)
-                                    setSelectedInvoiceId(invoice.id)
-                                    setPendingStatusConfirmation('Refunded')
-                                  }}
-                                >
-                                  Mark as refunded
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                className="invoice-row-menu-item"
-                                onClick={() => {
-                                  setOpenInvoiceActionId(null)
-                                  downloadInvoicePdf(invoice)
-                                }}
-                              >
-                                Download PDF
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  )) : <tr><td className="empty-table" colSpan={8}>No invoices match these filters. <button type="button" onClick={resetFilters}>Clear filters</button></td></tr>}
-                </tbody>
-              </table>
-            </div>
-            <div className="table-pagination">
-              <span>Showing <strong>{firstInvoiceNumber}–{lastInvoiceNumber}</strong> of <strong>{filteredInvoices.length}</strong> invoices</span>
-              <div className="pagination-controls">
-                <label className="page-size-control">
-                  <span>Rows</span>
-                  <select aria-label="Rows per page" value={pageSize} onChange={(event) => changePageSize(event.target.value)}>
-                    {PAGE_SIZE_OPTIONS.map((size) => <option key={size} value={size}>{size}</option>)}
-                  </select>
-                </label>
-                <div className="pagination-buttons">
-                  <button
-                    type="button"
-                    aria-label="Previous page"
-                    onClick={() => goToPage(displayedPage - 1)}
-                    disabled={displayedPage <= 1}
-                  >‹</button>
-                  <span>{totalPages ? `${displayedPage} of ${totalPages}` : '0 of 0'}</span>
-                  <button
-                    type="button"
-                    aria-label="Next page"
-                    onClick={() => goToPage(displayedPage + 1)}
-                    disabled={!totalPages || displayedPage >= totalPages}
-                  >›</button>
-                </div>
-              </div>
-            </div>
-          </section>
+          <InvoiceTable
+            invoices={filteredInvoices}
+            pageInvoices={pageInvoices}
+            detailInvoiceId={detailInvoice?.id ?? null}
+            invoiceSort={invoiceSort}
+            onSort={toggleInvoiceSort}
+            onSelectInvoice={setSelectedInvoiceId}
+            onCreateInvoice={() => setCreateDialogOpen(true)}
+            onDuplicateInvoice={openDuplicateInvoiceDraft}
+            onSendReminder={openInvoiceReminderEmail}
+            onDownloadPdf={downloadInvoicePdf}
+            onChangeStatus={(invoice, status) => {
+              setSelectedInvoiceId(invoice.id)
+              setPendingStatusConfirmation(status)
+            }}
+            onResetFilters={resetFilters}
+            savingInvoiceId={savingInvoiceId}
+            firstInvoiceNumber={firstInvoiceNumber}
+            lastInvoiceNumber={lastInvoiceNumber}
+            pageSize={pageSize}
+            onChangePageSize={changePageSize}
+            displayedPage={displayedPage}
+            totalPages={totalPages}
+            onGoToPage={goToPage}
+            formatDate={formatInvoiceDate}
+            formatCurrency={formatCurrency}
+            getDueDate={getDueDate}
+            isDueSoon={isDueSoonInvoice}
+            isOverdue={isOverdueInvoice}
+          />
         </main>
 
         <aside className="workspace-card invoice-detail">
@@ -1616,9 +1344,9 @@ function App() {
               <span className="detail-label">Status</span>
               <div className="status-summary">
                 <div className="status-indicators">
-                  <StatusBadge status={detailInvoice.status} />
-                  {isDueSoonInvoice(detailInvoice) && <StatusBadge status="Due soon" />}
-                  {isOverdueInvoice(detailInvoice) && <StatusBadge status="Overdue" />}
+                  <InvoiceStatusBadge status={detailInvoice.status} />
+                  {isDueSoonInvoice(detailInvoice) && <InvoiceStatusBadge status="Due soon" />}
+                  {isOverdueInvoice(detailInvoice) && <InvoiceStatusBadge status="Overdue" />}
                 </div>
                 {detailInvoice.status === 'Paid' && detailInvoice.paidBy && detailInvoice.paidAt && (
                   <div className="status-activity">
@@ -1891,67 +1619,6 @@ function App() {
       <Toaster position="bottom-right" />
     </div>
   )
-}
-
-function MetricCard({ title, value, note, warning, neutral }: { title: string; value: string; note?: string; warning?: string; neutral?: boolean }) {
-  return (
-    <article className="metric-card">
-      <div className="metric-label">{title}<CircleHelp size={13} /></div>
-      <strong className="metric-value">{value}</strong>
-      {warning
-        ? <span className="metric-warning"><i />{warning}</span>
-        : <div className={`metric-trend${neutral ? ' neutral' : ''}`}><small>{note}</small></div>}
-    </article>
-  )
-}
-
-function SortableHeader({
-  label,
-  sortKey,
-  sort,
-  onSort,
-  className,
-}: {
-  label: string
-  sortKey: InvoiceSortKey
-  sort: InvoiceSort
-  onSort: (key: InvoiceSortKey) => void
-  className?: string
-}) {
-  const active = sort.key === sortKey
-  return (
-    <th
-      className={className}
-      aria-sort={active ? sort.direction === 'asc' ? 'ascending' : 'descending' : undefined}
-    >
-      <button
-        type="button"
-        className="sort-header"
-        aria-label={`Sort by ${label}${active ? `, currently ${sort.direction}` : ''}`}
-        onClick={() => onSort(sortKey)}
-      >
-        {label}
-        <span aria-hidden="true">
-          {active
-            ? sort.direction === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />
-            : <ArrowUpDown size={12} />}
-        </span>
-      </button>
-    </th>
-  )
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const className = status === 'Paid'
-    ? 'paid'
-    : status === 'Refunded'
-      ? 'refunded'
-      : status === 'Due soon'
-        ? 'due-soon'
-        : status === 'Overdue'
-          ? 'overdue'
-          : 'pending'
-  return <span className={`status-badge ${className}`}><i />{status}</span>
 }
 
 export default App

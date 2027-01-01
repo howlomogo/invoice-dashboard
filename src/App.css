@@ -118,8 +118,7 @@ button:not(:disabled) {
 }
 
 .header-icon,
-.detail-heading > button,
-.row-action {
+.detail-heading > button {
   display: grid;
   width: 30px;
   height: 30px;
@@ -131,8 +130,7 @@ button:not(:disabled) {
 }
 
 .header-icon:hover,
-.detail-heading > button:hover,
-.row-action:hover {
+.detail-heading > button:hover {
   background: #f2f3f7;
 }
 
@@ -280,15 +278,12 @@ button:not(:disabled) {
 
 .filter-chip:focus-visible,
 .small-button:focus-visible,
-.search-clear:focus-visible,
-.empty-table button:focus-visible {
+.search-clear:focus-visible {
   outline: 2px solid #8277e3;
   outline-offset: 2px;
 }
 
-.mini-dot,
-.status-badge i,
-.metric-warning i {
+.mini-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -355,90 +350,11 @@ button:not(:disabled) {
   gap: 14px;
 }
 
-.metric-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.metric-card,
 .workspace-card {
   border: 1px solid #e5e8ee;
   border-radius: 8px;
   background: #fff;
   box-shadow: 0 1px 2px #202b3d05;
-}
-
-.metric-card {
-  min-width: 0;
-  min-height: 90px;
-  padding: 13px 14px 11px;
-}
-
-.metric-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #606778;
-  font-size: 10px;
-}
-
-.metric-label svg {
-  color: #a8adba;
-}
-
-.metric-value {
-  display: block;
-  margin: 6px 0 5px;
-  color: #242737;
-  font-size: 20px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  letter-spacing: -0.65px;
-  line-height: 1.15;
-}
-
-.metric-trend,
-.metric-warning {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #707687;
-  font-size: 9px;
-}
-
-.metric-trend > span {
-  padding: 3px 6px;
-  border-radius: 999px;
-  color: #25815d;
-  background: #eaf8f1;
-  font-weight: 600;
-}
-
-.metric-trend.neutral > span {
-  color: #697081;
-  background: #f0f2f5;
-}
-
-.metric-trend small {
-  font-size: 9px;
-}
-
-.metric-warning {
-  width: fit-content;
-  padding: 3px 7px;
-  border-radius: 999px;
-  color: #a47417;
-  background: #fff5dc;
-  font-weight: 550;
-}
-
-.metric-warning i {
-  background: #dda936;
-}
-
-.chart-card {
-  padding: 15px 16px 10px;
 }
 
 .section-heading,
@@ -463,59 +379,6 @@ button:not(:disabled) {
   margin: 4px 0 0;
   color: #89909f;
   font-size: 10px;
-}
-
-.chart-period {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #767d8d;
-  font-size: 10px;
-}
-
-.legend-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #7164dd;
-}
-
-.chart-summary {
-  margin-top: 8px;
-  color: #313548;
-  font-size: 17px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-  letter-spacing: -0.4px;
-}
-
-.chart-summary span {
-  margin-left: 4px;
-  color: #9298a5;
-  font-size: 9px;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-.revenue-chart {
-  width: 100%;
-  height: 185px;
-  margin-top: 3px;
-}
-
-.transactions-card {
-  overflow: hidden;
-}
-
-.transactions-heading {
-  align-items: center;
-  padding: 14px 15px 12px;
-}
-
-.transactions-heading h2 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
 }
 
 .create-invoice-dialog,
@@ -580,8 +443,7 @@ button.dialog-action-button {
   font-weight: 400;
 }
 
-.create-invoice-form select,
-.page-size-control select {
+.create-invoice-form select {
   appearance: none;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23707687' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -603,427 +465,6 @@ button.dialog-action-button {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-}
-
-.transactions-heading-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.count-badge {
-  display: inline-grid;
-  min-width: 19px;
-  height: 18px;
-  place-items: center;
-  padding: 0 5px;
-  border-radius: 999px;
-  color: #696f7f;
-  background: #f0f1f5;
-  font-size: 9px;
-  font-weight: 550;
-}
-
-.table-overflow {
-  width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  cursor: grab;
-}
-
-.table-overflow.is-dragging,
-.table-overflow.is-dragging * {
-  cursor: grabbing !important;
-  user-select: none;
-}
-
-.table-overflow::-webkit-scrollbar {
-  display: none;
-}
-
-.transactions-table {
-  width: 100%;
-  min-width: 1000px;
-  border-collapse: collapse;
-  table-layout: fixed;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.transactions-table .customer-column { width: 25%; }
-.transactions-table .plan-column { width: 13%; }
-.transactions-table .issue-date-column { width: 7.5%; }
-.transactions-table .due-date-column { width: 7.5%; }
-.transactions-table .invoice-id-column { width: 9%; }
-.transactions-table .amount-column { width: 8%; }
-.transactions-table .status-column { width: 19%; }
-.transactions-table .actions-column { width: 4.5%; }
-
-.transactions-table th {
-  height: 30px;
-  padding: 0 9px;
-  border-top: 1px solid #eef0f4;
-  border-bottom: 1px solid #eef0f4;
-  color: #777e8d;
-  background: #fafbfc;
-  font-size: 9px;
-  font-weight: 500;
-}
-
-.sort-header {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  font-weight: inherit;
-  text-align: left;
-}
-
-.sort-header span {
-  display: inline-flex;
-  color: #a1a6b2;
-}
-
-.transactions-table th[aria-sort] .sort-header {
-  color: #5146b9;
-}
-
-.transactions-table th.align-right .sort-header {
-  margin-left: auto;
-}
-
-.transactions-table th:first-child,
-.transactions-table td:first-child {
-  padding-left: 14px;
-}
-
-.transactions-table td {
-  height: 41px;
-  padding: 0 9px;
-  border-bottom: 1px solid #f0f1f5;
-  color: #424759;
-  font-size: 9px;
-}
-
-.transactions-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-
-.transactions-table tbody tr[aria-selected] {
-  cursor: pointer;
-  transition: background-color 120ms ease;
-}
-
-.transactions-table tbody tr[aria-selected]:hover {
-  background: #fafaff;
-}
-
-.transactions-table tbody tr[aria-selected='true'] {
-  background: #f5f4ff;
-}
-
-.customer-select {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 7px;
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: transparent;
-  text-align: left;
-  cursor: pointer;
-}
-
-.customer-select:focus-visible {
-  outline: 2px solid #8277e3;
-  outline-offset: 3px;
-}
-
-.customer-select strong {
-  min-width: 0;
-  overflow: hidden;
-  color: #343849;
-  font-size: 9px;
-  font-weight: 550;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.customer-initials {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-radius: 6px;
-  font-size: 8px;
-  font-weight: 650;
-}
-
-.customer-initials.violet {
-  color: #6554c0;
-  background: #eeeaff;
-}
-
-.customer-initials.peach {
-  color: #a96a4a;
-  background: #fff0e7;
-}
-
-.customer-initials.blue {
-  color: #4c73b4;
-  background: #eaf2ff;
-}
-
-.customer-initials.green {
-  color: #418367;
-  background: #e7f6ef;
-}
-
-.customer-initials.pink {
-  color: #ac5a82;
-  background: #ffedf5;
-}
-
-.plan-cell,
-.date-cell,
-.id-cell {
-  overflow: hidden;
-  color: #707687 !important;
-  text-overflow: ellipsis;
-}
-
-.amount-cell {
-  color: #323648 !important;
-  font-variant-numeric: tabular-nums;
-  font-weight: 550;
-  text-align: right;
-}
-
-.align-right {
-  text-align: right;
-}
-
-.status-badge {
-  display: inline-flex;
-  height: 19px;
-  align-items: center;
-  gap: 5px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 550;
-  white-space: nowrap;
-}
-
-.status-badges {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.status-badge i {
-  width: 5px;
-  height: 5px;
-}
-
-.status-badge.paid {
-  border-color: #ccebdc;
-  color: #287c5b;
-  background: #eaf8f1;
-}
-
-.status-badge.paid i {
-  background: #3ca97c;
-}
-
-.status-badge.pending {
-  border-color: #f1dfaa;
-  color: #8c6617;
-  background: #fff5d8;
-}
-
-.status-badge.pending i {
-  background: #d5a12b;
-}
-
-.status-badge.refunded {
-  border-color: #e1e4eb;
-  color: #626879;
-  background: #f4f5f7;
-}
-
-.status-badge.refunded i {
-  background: #98a0ae;
-}
-
-.status-badge.due-soon {
-  border-color: #d4e2f5;
-  color: #496e9c;
-  background: #edf4fd;
-}
-
-.status-badge.due-soon i {
-  background: #6491cd;
-}
-
-.status-badge.overdue {
-  border-color: #f0cece;
-  color: #a34a4a;
-  background: #fff0ef;
-}
-
-.status-badge.overdue i {
-  background: #c86a68;
-}
-
-.row-action {
-  width: 25px;
-  height: 25px;
-  margin-left: auto;
-}
-
-.invoice-row-actions {
-  position: relative;
-  display: flex;
-  justify-content: flex-end;
-}
-
-.invoice-row-menu {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 4px);
-  right: 0;
-  display: grid;
-  min-width: 150px;
-  gap: 2px;
-  padding: 4px;
-  border: 1px solid #e5e8ee;
-  border-radius: 7px;
-  background: #fff;
-  box-shadow: 0 8px 20px #202b3d1a;
-}
-
-.transactions-table tbody tr:nth-last-child(-n + 4) .invoice-row-menu {
-  top: auto;
-  bottom: calc(100% + 4px);
-}
-
-.invoice-row-menu-item {
-  padding: 7px 9px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: #424759;
-  font-size: 10px;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.invoice-row-menu-item:hover:not(:disabled) {
-  background: #f5f4ff;
-  color: #5146b9;
-}
-
-.invoice-row-menu-item:focus-visible {
-  outline: 2px solid #8277e3;
-  outline-offset: -2px;
-}
-
-.invoice-row-menu-item:disabled {
-  color: #a1a6b2;
-  cursor: not-allowed;
-}
-
-.table-pagination {
-  display: flex;
-  min-height: 39px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 14px;
-  border-top: 1px solid #eef0f4;
-  color: #858b99;
-  font-size: 9px;
-}
-
-.table-pagination strong {
-  color: #555b6b;
-  font-weight: 550;
-}
-
-.table-pagination > .pagination-controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.page-size-control {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: #858b99;
-  white-space: nowrap;
-}
-
-.page-size-control select {
-  height: 23px;
-  padding: 0 20px 0 5px;
-  border: 1px solid #e4e6ec;
-  border-radius: 5px;
-  color: #555b6b;
-  background-color: #fff;
-  background-position: right 7px center;
-  background-size: 10px;
-  font: inherit;
-}
-
-.pagination-buttons {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.table-pagination button {
-  display: grid;
-  width: 23px;
-  height: 23px;
-  place-items: center;
-  border: 1px solid #e4e6ec;
-  border-radius: 5px;
-  color: #697080;
-  background: #fff;
-  font-size: 17px;
-  line-height: 1;
-}
-
-.table-pagination button:disabled {
-  color: #b7bbc5;
-  background: #fafbfc;
-  cursor: not-allowed;
-}
-
-.empty-table {
-  height: 100px !important;
-  color: #777e8d !important;
-  text-align: center;
-}
-
-.empty-table button {
-  margin-left: 5px;
-  padding: 0;
-  border: 0;
-  color: #5e53c4;
-  background: transparent;
-  font-size: inherit;
-  font-weight: 600;
-  cursor: pointer;
 }
 
 .detail-empty {
@@ -1471,9 +912,6 @@ button.dialog-action-button {
     min-height: 983px;
   }
 
-  .revenue-chart {
-    height: 215px;
-  }
 }
 
 @media (width < 80rem) {
@@ -1501,9 +939,6 @@ button.dialog-action-button {
     min-height: 1055px;
   }
 
-  .metric-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 @media (width < 48rem) {
@@ -1593,37 +1028,6 @@ button.dialog-action-button {
 
   .dashboard-main {
     gap: 11px;
-  }
-
-  .metric-grid {
-    gap: 8px;
-  }
-
-  .metric-card {
-    min-height: 84px;
-    padding: 10px;
-  }
-
-  .metric-value {
-    font-size: 18px;
-  }
-
-  .metric-trend {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-
-  .chart-card {
-    padding: 13px 10px 8px;
-  }
-
-  .revenue-chart {
-    height: 175px;
-  }
-
-  .transactions-heading {
-    padding-right: 11px;
-    padding-left: 11px;
   }
 
   .workspace-footer {

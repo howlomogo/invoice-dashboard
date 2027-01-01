@@ -1,0 +1,67 @@
+.status-badge {
+  display: inline-flex;
+  height: 19px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.status-badge i {
+  width: 5px;
+  height: 5px;
+}
+
+.status-badge.paid {
+  border-color: #ccebdc;
+  color: #287c5b;
+  background: #eaf8f1;
+}
+
+.status-badge.paid i {
+  background: #3ca97c;
+}
+
+.status-badge.pending {
+  border-color: #f1dfaa;
+  color: #8c6617;
+  background: #fff5d8;
+}
+
+.status-badge.pending i {
+  background: #d5a12b;
+}
+
+.status-badge.refunded {
+  border-color: #e1e4eb;
+  color: #626879;
+  background: #f4f5f7;
+}
+
+.status-badge.refunded i {
+  background: #98a0ae;
+}
+
+.status-badge.due-soon {
+  border-color: #d4e2f5;
+  color: #496e9c;
+  background: #edf4fd;
+}
+
+.status-badge.due-soon i {
+  background: #6491cd;
+}
+
+.status-badge.overdue {
+  border-color: #f0cece;
+  color: #a34a4a;
+  background: #fff0ef;
+}
+
+.status-badge.overdue i {
+  background: #c86a68;
+}
